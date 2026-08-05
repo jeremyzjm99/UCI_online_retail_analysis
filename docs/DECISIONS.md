@@ -1,17 +1,168 @@
-# Decision Log
+# Project Log
 
-Why this project is built the way it is. One entry per choice that had a real
-alternative. Routine coding steps are not recorded here — only decisions where a
-different answer would have changed the results.
+How this project was built, end to end, and why each choice was made.
 
-Every entry states what the decision cost, in rows and in money, so the trade-off
-is visible rather than asserted.
+Read it in order: the route first, then what happened at each stage, then the
+decision records the stages link into. Anything with a real alternative gets a
+numbered record; routine coding steps do not.
+
+---
+
+## The route
+
+```mermaid
+flowchart TD
+    S1["1 · Frame the project<br/>five gaps to close · D-001"]
+    S2["2 · Choose the data<br/>Online Retail II · D-002 · D-003"]
+    S3["3 · Download<br/>src/download_data.py"]
+    S4["4 · Health check — measure only<br/>src/data_health_check.py"]
+    S5["5 · Verify, and price every rule — measure only<br/>src/verify_overlap.py"]
+    S6["6 · Clean<br/>src/clean.py · D-004 … D-011"]
+
+    TX[("transactions_clean<br/>1,027,003 rows · 19.0M")]
+    CU[("customers_clean<br/>796,436 rows · 16.5M")]
+
+    E1["7 · Exploratory analysis"]
+    E2["8 · RFM segmentation"]
+    E3["9 · Cohort retention"]
+    E4["10 · Churn prediction"]
+    E5["11 · Recommendation engine"]
+    E6["12 · LLM segment personas"]
+    AB["13 · A/B test module<br/>separate public dataset"]
+    OUT["14 · Dashboard and written case study"]
+
+    S1 --> S2 --> S3 --> S4 --> S5 --> S6
+    S6 --> TX
+    S6 --> CU
+    TX --> E1
+    TX --> E5
+    CU --> E2
+    CU --> E3
+    CU --> E4
+    E2 --> E6
+    E1 --> OUT
+    E3 --> OUT
+    E4 --> OUT
+    E5 --> OUT
+    E6 --> OUT
+    AB --> OUT
+
+    classDef done fill:#dff5e1,stroke:#3d7a4e,color:#12331d
+    classDef todo fill:#f5f5f5,stroke:#a1a1aa,color:#3f3f46,stroke-dasharray:4 3
+    classDef data fill:#e3edfb,stroke:#3b6ea8,color:#12283f
+
+    class S1,S2,S3,S4,S5,S6 done
+    class TX,CU data
+    class E1,E2,E3,E4,E5,E6,AB,OUT todo
+```
+
+Green is built, blue is data, dashed grey is not written yet. Stages 1 to 6 are
+complete.
+
+Two things the diagram is meant to make obvious. Stage 6 produces **two** tables
+rather than one, and which one an analysis draws from decides what it can say —
+the reason is [D-006](#d-006--keep-rows-with-no-customer-id-in-a-separate-table).
+And stage 13 hangs off to the side, because a transaction log contains no
+experiment; the A/B module needs its own dataset ([D-002](#d-002--use-uci-online-retail-rather-than-olist-instacart-or-a-behaviour-dataset)).
+
+---
+
+## Stage by stage
+
+### 1 · Frame the project
+
+Two earlier portfolio projects left five things uncovered: quantified business
+impact, a commercial domain, statistical inference, individual-level analytics,
+and predictive modelling. The scope was set to close all five — see
+[D-001](#d-001--build-a-customer-analytics-project-on-e-commerce-transaction-data).
+
+### 2 · Choose the data
+
+Cohort retention and churn both need customers who buy more than once over a long
+enough period to watch them leave. That requirement, not size or recency, ruled
+the candidates in and out ([D-002](#d-002--use-uci-online-retail-rather-than-olist-instacart-or-a-behaviour-dataset)).
+Between the two editions of the chosen dataset, the longer one was picked because
+25 months can be halved into a feature window and a label window and 13 months
+cannot ([D-003](#d-003--use-online-retail-ii-rather-than-the-original-online-retail)).
+
+### 3 · Download
+
+`src/download_data.py` fetches and unpacks the workbook. The data is not
+committed; the script is what makes the project reproducible from a clone.
+
+### 4 · Health check
+
+`src/data_health_check.py` measures and changes nothing. It exists so the
+cleaning rules could be chosen against real numbers.
+
+What it found: the two sheets overlap by nine days; 22.77% of rows have no
+customer; 2.15% carry a negative quantity; a handful of stock codes are not
+products at all. And the number the whole project rested on — **75.4% of
+customers order more than once, 70.9% are active in two or more months.** Had
+that come back low, the dataset choice in stage 2 would have had to be reversed.
+
+### 5 · Verify, and price every rule
+
+`src/verify_overlap.py`, also measure-only. It confirmed the overlapping window
+is byte-identical rather than a revision, and attached a row count *and* a
+revenue figure to each candidate rule.
+
+Pricing the rules changed two answers. Accounting adjustments are 0.18% of rows
+but −2.68% of revenue, so they could not be waved away as noise. Non-UK rows are
+8.12% of rows but 15.18% of revenue, which is why the analysis keeps all 43
+countries ([D-011](#d-011--keep-all-countries)) instead of taking the usual
+shortcut of UK-only.
+
+### 6 · Clean
+
+`src/clean.py`. Five steps, each one function, each one decision. Counts come
+from the audit trail the pipeline prints on every run and writes to
+`outputs/tables/cleaning_audit.csv`.
+
+| Step | What it removes | Decision | Rows | Revenue |
+| --- | --- | --- | ---: | ---: |
+| | Raw workbook, both sheets concatenated | | 1,067,371 | 19,287,251 |
+| 1 | The nine days of December 2010 both sheets contain | [D-004](#d-004--remove-the-duplicated-december-2010-window-by-trimming-the-first-sheet) | −22,523 | −377,488 |
+| 2 | Rows identical on every field, timestamp included | [D-005](#d-005--drop-remaining-exact-duplicate-rows) | −11,812 | −54,228 |
+| 3 | Test products `TEST001`, `TEST002` | [D-008](#d-008--split-non-product-stock-codes-three-ways) | −17 | −204 |
+| 4 | Rows priced at or below zero | [D-009](#d-009--drop-rows-priced-at-or-below-zero) | −6,016 | +158,676 |
+| | **`transactions_clean`** — revenue, products, seasonality | | **1,027,003** | **19,014,006** |
+| 5 | Rows with no `Customer ID`, and accounting entries | [D-006](#d-006--keep-rows-with-no-customer-id-in-a-separate-table), [D-008](#d-008--split-non-product-stock-codes-three-ways) | −230,567 | −2,520,898 |
+| | **`customers_clean`** — RFM, cohort retention, churn | | **796,436** | **16,493,109** |
+
+Step 4 raises revenue instead of lowering it, because the rows it drops carry
+negative money — five bad-debt entries priced below zero, two of them at −53,594
+and −44,031.
+
+Two rules remove no rows and so do not appear in the table.
+[D-007](#d-007--net-returns-against-purchases-but-exclude-them-from-basket-analysis)
+leaves returns in place and lets them net off when customer value is summed.
+[D-010](#d-010--cut-the-analysis-at-2011-11-30) keeps December 2011 but flags it,
+so trends can exclude the part month without the rows being lost.
+
+The pipeline also reports every stock code no rule accounts for. That report is
+what caught `ADJUST2` — an accounting entry that had been reaching the customer
+table as though it were a purchase. See the revision note in
+[D-008](#d-008--split-non-product-stock-codes-three-ways).
+
+### 7 onward
+
+Not built yet. The roadmap in the README tracks what is finished; this log gains
+a stage section and its decision records as each one lands.
+
+---
+
+## How to read the decision records
 
 | Status | Meaning |
 | --- | --- |
 | Decided | Settled, with the reasoning below |
 | Open | Still being decided |
-| Revised | Changed later; the original reasoning is kept, with the reason for the change |
+| Revised | Changed later; the original reasoning is kept, along with the reason for the change |
+
+Every record states what the decision cost, in rows and in money, so the
+trade-off is visible rather than asserted. Where something was assumed rather
+than checked, the record says so.
 
 ---
 
@@ -205,9 +356,13 @@ Basket analysis is excluded from the netting because a returned product is not
 evidence of preference; feeding returns into the recommendation engine would
 teach it to recommend things people sent back.
 
-**Noted.** Negative-quantity rows that are not cancellations net to roughly zero
-revenue, because most of them are priced at zero. They are write-offs and
-breakages rather than customer returns, and D-009 removes them anyway.
+**Noted, then confirmed.** Negative-quantity rows that are not cancellations were
+expected to net to roughly zero revenue, because most of them are priced at zero
+— write-offs and breakages rather than customer returns. Running the pipeline
+bears this out: 22,557 negative rows before cleaning become 19,099 after, a drop
+of 3,458 rows, but the return total moves only from −1,465,677 to −1,462,402, a
+difference of 3,275. The rows D-009 removed were carrying almost no money, which
+is what a write-off looks like.
 
 ---
 
@@ -236,6 +391,34 @@ described as "This is a test product."
 half a percent. By money they are not: 43 AMAZONFEE rows alone carry −260,764.
 A single rule would either delete half a million pounds of real accounting or
 leave non-purchases sitting inside customer purchase histories.
+
+**Revised (2026-08-05) — fixed lists were the wrong shape.** The first version of
+this rule used exact code lists, and the pipeline reports any code no rule claims.
+That report caught six: `TEST002`, `ADJUST2`, `C3`, `SP1002`, `PADS` and `GIFT`.
+
+`ADJUST2` was the one that mattered. It is an accounting entry — "Adjustment by
+Peter on Jun 25 2010" — and because no rule claimed it, it fell to the default
+label and passed into the customer table as though a customer had bought
+something. `TEST002` is the same test product as `TEST001` and survived for the
+same reason.
+
+Two changes followed:
+
+- Codes that come in numbered families are matched by pattern rather than listed:
+  `^TEST\d*$`, `^ADJUST\d*$`, `^C\d+$`. A future `TEST003` cannot slip through.
+  `SP1002` and `PADS` were misfiled as unknown when they are ordinary products.
+- The customer table now excludes unclassified rows as well as adjustments. An
+  unrecognised stock code is not evidence that a purchase happened, so the safe
+  default is to hold it out rather than let it in.
+
+The lesson is about the default, not the six codes: an unclassified row was
+being treated as a purchase, so a gap in the rules turned into silent
+contamination of the customer data. Reporting unclassified codes is what made
+that visible — with a catch-all `else` branch it would not have been.
+
+**Result.** Every stock code now matches a rule and the unclassified bucket is
+empty. Product count rose from 4,737 to 4,739 (`SP1002` and `PADS`), adjustment
+rows from 1,879 to 1,882, and dropped test rows from 15 to 17.
 
 ---
 

@@ -31,13 +31,21 @@ OVERLAP_CUT = pd.Timestamp("2010-12-01")
 ANALYSIS_END = pd.Timestamp("2011-12-01")
 
 # D-008: stock codes that are not products.
-ADJUSTMENT_CODES = {"M", "B", "D", "S", "BANK CHARGES", "AMAZONFEE", "ADJUST", "CRUK"}
-POSTAGE_CODES = {"POST", "DOT", "C2"}
-TEST_CODES = {"TEST001"}
+#
+# These started as fixed lists and missed TEST002, ADJUST2 and C3, which the
+# unclassified report caught. Anything that comes in numbered families is
+# matched by pattern now, so a TEST003 would not slip through either.
+ADJUSTMENT_CODES = {"M", "B", "D", "S", "BANK CHARGES", "AMAZONFEE", "CRUK"}
+POSTAGE_CODES = {"POST", "DOT"}
+PRODUCT_CODES = {"PADS"}             # PADS TO MATCH ALL CUSHIONS - a real item
 
 PRODUCT_PATTERN = r"^\d{5}[A-Z]*$"   # 85123A and friends
 DCGS_PATTERN = r"^DCGS"              # DCGS0058, DCGSSGIRL - real catalogue items
-VOUCHER_PATTERN = r"^GIFT_"          # gift_0001_20
+SP_PATTERN = r"^SP\d+$"              # SP1002 KID'S CHALKBOARD/EASEL
+VOUCHER_PATTERN = r"^GIFT"           # gift_0001_20, and one bare GIFT row
+CARRIAGE_PATTERN = r"^C\d+$"         # C2, C3 - carriage, no clash with 5-digit codes
+ADJUST_PATTERN = r"^ADJUST\d*$"      # ADJUST, ADJUST2
+TEST_PATTERN = r"^TEST\d*$"          # TEST001, TEST002
 
 
 class Audit:
@@ -103,22 +111,31 @@ def classify_stock_codes(df):
     code = df["StockCode"].astype(str).str.strip().str.upper()
     df = df.assign(StockCode=code)
 
+    # Later assignments win, so the specific rules come after the general ones.
     item_type = pd.Series("other", index=df.index, dtype="object")
     item_type[code.str.match(PRODUCT_PATTERN)] = "product"
     item_type[code.str.match(DCGS_PATTERN)] = "product"
+    item_type[code.str.match(SP_PATTERN)] = "product"
+    item_type[code.isin(PRODUCT_CODES)] = "product"
     item_type[code.str.match(VOUCHER_PATTERN)] = "voucher"
+    item_type[code.str.match(CARRIAGE_PATTERN)] = "postage"
     item_type[code.isin(POSTAGE_CODES)] = "postage"
     item_type[code.isin(ADJUSTMENT_CODES)] = "adjustment"
-    item_type[code.isin(TEST_CODES)] = "test"
+    item_type[code.str.match(ADJUST_PATTERN)] = "adjustment"
+    item_type[code.str.match(TEST_PATTERN)] = "test"
     return df.assign(item_type=item_type)
 
 
 def report_unclassified(df):
-    """Anything left as 'other' is a code we have not looked at. Say so loudly."""
+    """Anything left as 'other' is a code no rule covers. Say so loudly.
+
+    This report is why TEST002, ADJUST2 and C3 were caught: the first version of
+    the rules used fixed lists and silently let them through as 'other'.
+    """
     other = df[df["item_type"] == "other"]
     print("\n--- stock codes not covered by any rule (D-008) ---")
     if other.empty:
-        print("  none")
+        print("  none - every stock code matched a rule")
         return
     summary = (other.assign(revenue=other["Quantity"] * other["Price"])
                     .groupby("StockCode")
@@ -127,7 +144,8 @@ def report_unclassified(df):
                          example=("Description", "first"))
                     .sort_values("rows", ascending=False))
     print(summary.to_string())
-    print("  -> these are treated as products; review if the list is not tiny")
+    print("  -> left as item_type 'other'. They are kept in transactions_clean but")
+    print("     held out of customers_clean, since we cannot say they are purchases.")
 
 
 def drop_test_rows(df, audit):
@@ -145,7 +163,12 @@ def drop_nonpositive_price(df, audit):
 
 
 def recover_descriptions(df):
-    """Fill a blank Description from the most common one for that stock code."""
+    """Fill a blank Description from the most common one for that stock code.
+
+    Runs before the row drops. Placed after them it reported nothing to do,
+    because blank descriptions and zero prices turn out to be almost the same
+    rows - both are write-off entries rather than sales.
+    """
     missing_before = int(df["Description"].isna().sum())
     lookup = (df.dropna(subset=["Description"])
                 .groupby("StockCode")["Description"]
@@ -178,9 +201,16 @@ def add_derived_columns(df):
 
 
 def build_customer_table(df, audit):
-    """D-006 + D-008: rows that describe a real purchase by a known customer."""
-    out = df[df["CustomerID"].notna() & (df["item_type"] != "adjustment")]
-    audit.record("5. D-006 customer table: known ID, no adjustments",
+    """D-006 + D-008: rows that describe a real purchase by a known customer.
+
+    'other' is excluded along with 'adjustment'. An unrecognised stock code is
+    not evidence that a customer bought something, and ADJUST2 showed what it
+    costs to assume otherwise - it is an accounting entry that reached the
+    customer table because no rule had claimed it.
+    """
+    not_a_purchase = df["item_type"].isin(["adjustment", "other"])
+    out = df[df["CustomerID"].notna() & ~not_a_purchase]
+    audit.record("5. D-006 customer table: known ID, purchases only",
                  out.reset_index(drop=True))
     return out.reset_index(drop=True)
 
@@ -212,11 +242,11 @@ def main():
     audit = Audit()
     df = load_and_deoverlap(audit)
     df = drop_exact_duplicates(df, audit)
+    df = recover_descriptions(df)
     df = classify_stock_codes(df)
     report_unclassified(df)
     df = drop_test_rows(df, audit)
     df = drop_nonpositive_price(df, audit)
-    df = recover_descriptions(df)
     df = add_derived_columns(df)
 
     customers = build_customer_table(df, audit)
