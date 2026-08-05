@@ -1,0 +1,19 @@
+# Data files are not committed. See README for how to download them.
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Environment
+.env
+
+# OS
+Thumbs.db
+.DS_Store
