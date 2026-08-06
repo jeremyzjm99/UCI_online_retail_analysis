@@ -43,6 +43,7 @@ Data files are not committed. `download_data.py` fetches them from the source.
 | [1 · Data cleaning](notebooks/01_cleaning.ipynb) | What was wrong with the raw file and what each fix cost |
 | [2 · Exploratory analysis](notebooks/02_eda.ipynb) | What kind of business this is, in six questions |
 | [3 · RFM segmentation](notebooks/03_rfm.ipynb) | 5,849 customers scored and grouped into eight segments |
+| [4 · Cohort retention](notebooks/04_cohort.ipynb) | When customers stop buying, by month since their first order |
 
 ## Layout
 
@@ -65,7 +66,7 @@ imports, which is why there are only two.
 - [x] Cleaning, with a record of what each rule removed
 - [x] Exploratory analysis
 - [x] RFM segmentation
-- [ ] Cohort retention
+- [x] Cohort retention
 - [ ] Churn prediction
 - [ ] A/B test module (uses a separate public dataset; transaction data contains
       no experiment)

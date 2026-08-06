@@ -24,7 +24,7 @@ flowchart TD
 
     E1["7 · Exploratory analysis<br/>notebooks/02_eda.ipynb"]
     E2["8 · RFM segmentation<br/>notebooks/03_rfm.ipynb · D-012 … D-014"]
-    E3["9 · Cohort retention"]
+    E3["9 · Cohort retention<br/>notebooks/04_cohort.ipynb · D-015 · D-016"]
     E4["10 · Churn prediction"]
     E5["11 · Recommendation engine"]
     E6["12 · LLM segment personas"]
@@ -51,12 +51,12 @@ flowchart TD
     classDef todo fill:#f5f5f5,stroke:#a1a1aa,color:#3f3f46,stroke-dasharray:4 3
     classDef data fill:#e3edfb,stroke:#3b6ea8,color:#12283f
 
-    class S1,S2,S3,S4,S5,S6,E1,E2 done
+    class S1,S2,S3,S4,S5,S6,E1,E2,E3 done
     class TX,CU data
-    class E3,E4,E5,E6,AB,OUT todo
+    class E4,E5,E6,AB,OUT todo
 ```
 
-Green is built, blue is data, dashed grey is not written yet. Stages 1 to 8 are
+Green is built, blue is data, dashed grey is not written yet. Stages 1 to 9 are
 complete.
 
 Two things to note in the diagram. Stage 6 produces two tables, and which one an
@@ -175,7 +175,21 @@ of the list and 4.4% of revenue.
 Writes `data/processed/rfm_segments.parquet` for the churn model and the LLM
 personas.
 
-### 9 onward
+### 9 · Cohort retention
+
+[`notebooks/04_cohort.ipynb`](../notebooks/04_cohort.ipynb). Customers grouped by
+first order month and followed forward. D-015 and D-016.
+
+The curve is almost entirely its first step: 100% to 24.8% between the first
+order and the next month, then 24.8% to 14.2% over the following nine months. The
+second order is where customers are won or lost, not month six, which is where a
+typical win-back campaign aims.
+
+The December 2009 cohort had to be dropped as left-censored (D-015), costing
+17.8% of the customer base. A rise at month 12 turned out to be the autumn
+restock rather than an anniversary effect (D-016).
+
+### 10 onward
 
 Not built yet. The README roadmap tracks what is finished. This log gains a stage
 section and its decision records as each one lands.
@@ -592,3 +606,60 @@ At Risk 1,011 and 13.7%; Cannot Lose 202 and 4.4%; Hibernating 782 and 2.4%; Los
 **Not claimed.** The £2.93m held by At Risk and Cannot Lose is historical spend
 over two years, not revenue about to be lost. What is at stake depends on how
 much those customers would have bought next, which the churn model estimates.
+
+---
+
+## D-015 — Drop the December 2009 cohort from retention analysis
+
+**Status:** Decided (2026-08-06)
+
+**Context.** Cohorts are defined by a customer's first order month. December 2009
+holds 1,042 customers, 17.8% of the base and two and a half times the next
+largest month. December 2010, the same calendar month a year later, holds 77.
+
+The data starts in December 2009, so every customer already buying before that
+date has their first *observed* order in that month. The group mixes genuine
+first-timers with an established customer base.
+
+**Decision.** Exclude the December 2009 cohort. Retention is measured on the 23
+cohorts from January 2010 onward, 4,807 customers.
+
+**Why.** The contamination shows in the numbers. Month 1 retention is 36.9% for
+that cohort against 24.8% for the rest, and it holds between 34% and 50% through
+month 11 while every other cohort falls to 10–20%. Left in, it would pull the
+average retention curve up and make the business look better at keeping customers
+than it is.
+
+**Cost.** 17.8% of customers cannot be used for retention work. The same
+customers are still in the RFM segments, which do not depend on a first-order
+date.
+
+---
+
+## D-016 — Compare cohort columns only against cohorts that reach them
+
+**Status:** Decided (2026-08-06)
+
+**Context.** Cohorts joined at different times, so they have been observed for
+different lengths. The November 2011 cohort has one month of history; the January
+2010 cohort has 22. A retention matrix is therefore triangular, and a column
+average taken over all cohorts is drawn from a shrinking, increasingly early set.
+
+**Decision.** Keep the triangle rather than truncating to a common window, and
+compute any column comparison only over cohorts present in both columns.
+
+**Why.** Truncating to a common window would throw away most of the observed
+data. The risk is comparing a late column against an early one and reading a
+composition change as a behaviour change.
+
+**Where it mattered.** Mean retention rises from 14.6% at month 11 to 18.2% at
+month 12, which looks like customers returning after a year. Restricted to the 11
+cohorts that reach both months, month 11 is 14.1% and month 12 is 18.2%, and 9 of
+11 rise — so the rise is real rather than a composition effect.
+
+The cause is not what it first appears. The three cohorts whose month 12 lands in
+September, October or November gain 9.9 points. The other eight gain 2.0. The
+recovery is mostly the autumn restock showing through the cohort table, the same
+seasonality found in monthly revenue during the EDA, rather than customers
+returning on the anniversary of their first order. A small anniversary effect may
+sit underneath; two points across eight cohorts is not enough to claim one.
