@@ -1,4 +1,4 @@
-# E-commerce Customer Analytics
+﻿# E-commerce Customer Analytics
 
 Customer analytics on two years of transactions from a UK online gift wholesaler:
 who the customers are, when they stop buying, and what it is worth to keep them.
@@ -31,34 +31,45 @@ python -m venv .venv
 .venv\Scripts\activate          # Windows; use source .venv/bin/activate elsewhere
 pip install -r requirements.txt
 
-python src/download_data.py     # fetch the raw workbook into data/raw/
-python src/clean.py             # write the analysis-ready tables
+python scripts/download_data.py     # fetch the raw workbook into data/raw/
+jupyter lab                         # then run notebooks/ in order
 ```
+
+`notebooks/01_cleaning.ipynb` writes the cleaned tables the rest of the notebooks
+read, so run it first.
 
 The raw and processed data files are not committed. `download_data.py` fetches
 them from the original source.
+
+## Notebooks
+
+| | |
+| --- | --- |
+| [1 · Data cleaning](notebooks/01_cleaning.ipynb) | What was wrong with the raw file and what each fix cost |
+| [2 · Exploratory analysis](notebooks/02_eda.ipynb) | What kind of business this is, in six questions |
 
 ## Layout
 
 ```
 data/raw/          the workbook as downloaded
 data/processed/    transactions_clean.parquet, customers_clean.parquet
-src/               download, health checks, cleaning pipeline
-notebooks/         analysis
+notebooks/         the analysis, in order
+scripts/           download_data.py, viz_style.py
 outputs/           figures and exported tables
 docs/DECISIONS.md  why the project is built the way it is
 ```
 
-`src/data_health_check.py` and `src/verify_overlap.py` only measure — they drop
-nothing and write nothing. They exist so the cleaning rules could be chosen
-against numbers rather than assumptions, and they can be re-run to check that
-those numbers still hold.
+The split is by what a file produces. A notebook produces findings, so the
+analysis lives there — including the cleaning, which has to argue for its rules
+as much as apply them. A script produces a file or a function other code calls,
+which is why only two are left: one fetches the raw data, one holds the chart
+style every figure imports.
 
 ## Roadmap
 
 - [x] Data health check and overlap verification
 - [x] Cleaning pipeline with a per-rule audit trail
-- [ ] Exploratory analysis
+- [x] Exploratory analysis
 - [ ] RFM segmentation
 - [ ] Cohort retention
 - [ ] Churn prediction

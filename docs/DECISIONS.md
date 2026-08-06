@@ -1,4 +1,4 @@
-# Project Log
+﻿# Project Log
 
 How this project was built, end to end, and why each choice was made.
 
@@ -14,10 +14,10 @@ numbered record; routine coding steps do not.
 flowchart TD
     S1["1 · Frame the project<br/>five gaps to close · D-001"]
     S2["2 · Choose the data<br/>Online Retail II · D-002 · D-003"]
-    S3["3 · Download<br/>src/download_data.py"]
-    S4["4 · Health check — measure only<br/>src/data_health_check.py"]
-    S5["5 · Verify, and price every rule — measure only<br/>src/verify_overlap.py"]
-    S6["6 · Clean<br/>src/clean.py · D-004 … D-011"]
+    S3["3 · Download<br/>scripts/download_data.py"]
+    S4["4 · Health check — measure only"]
+    S5["5 · Verify, and price every rule — measure only"]
+    S6["6 · Clean<br/>notebooks/01_cleaning.ipynb · D-004 … D-011"]
 
     TX[("transactions_clean<br/>1,027,003 rows · 19.0M")]
     CU[("customers_clean<br/>796,436 rows · 16.5M")]
@@ -87,13 +87,14 @@ cannot ([D-003](#d-003--use-online-retail-ii-rather-than-the-original-online-ret
 
 ### 3 · Download
 
-`src/download_data.py` fetches and unpacks the workbook. The data is not
+`scripts/download_data.py` fetches and unpacks the workbook. The data is not
 committed; the script is what makes the project reproducible from a clone.
 
-### 4 · Health check
+### 4 · Health check, changing nothing
 
-`src/data_health_check.py` measures and changes nothing. It exists so the
-cleaning rules could be chosen against real numbers.
+Before writing a single cleaning rule, the raw file was measured. The point was
+to choose the rules against real numbers instead of the assumptions that circulate
+about this dataset.
 
 What it found: the two sheets overlap by nine days; 22.77% of rows have no
 customer; 2.15% carry a negative quantity; a handful of stock codes are not
@@ -103,9 +104,10 @@ that come back low, the dataset choice in stage 2 would have had to be reversed.
 
 ### 5 · Verify, and price every rule
 
-`src/verify_overlap.py`, also measure-only. It confirmed the overlapping window
-is byte-identical rather than a revision, and attached a row count *and* a
-revenue figure to each candidate rule.
+Two checks followed, both still measure-only. The first compared the overlapping
+window row by row and found it byte-identical — a duplication rather than a
+revision, which decides the fix. The second attached a row count *and* a revenue
+figure to every candidate rule.
 
 Pricing the rules changed two answers. Accounting adjustments are 0.18% of rows
 but −2.68% of revenue, so they could not be waved away as noise. Non-UK rows are
@@ -113,11 +115,18 @@ but −2.68% of revenue, so they could not be waved away as noise. Non-UK rows a
 countries ([D-011](#d-011--keep-all-countries)) instead of taking the usual
 shortcut of UK-only.
 
+These checks ran as throwaway scripts at the time. They now live inside
+[`notebooks/01_cleaning.ipynb`](../notebooks/01_cleaning.ipynb) next to the rules
+they justify, so the evidence re-runs whenever the cleaning does rather than
+sitting in a file nobody executes again.
+
 ### 6 · Clean
 
-`src/clean.py`. Five steps, each one function, each one decision. Counts come
-from the audit trail the pipeline prints on every run and writes to
-`outputs/tables/cleaning_audit.csv`.
+[`notebooks/01_cleaning.ipynb`](../notebooks/01_cleaning.ipynb). Five steps, each
+one decision, each reporting what it removed in rows and in revenue. The notebook
+both argues for the rules and applies them: running it writes the two cleaned
+tables and `outputs/tables/cleaning_audit.csv`, which is where these counts come
+from.
 
 | Step | What it removes | Decision | Rows | Revenue |
 | --- | --- | --- | ---: | ---: |
