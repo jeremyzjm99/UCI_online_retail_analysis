@@ -1,28 +1,24 @@
-﻿# E-commerce Customer Analytics
+# E-commerce Customer Analytics
 
-Customer analytics on two years of transactions from a UK online gift wholesaler:
-who the customers are, when they stop buying, and what it is worth to keep them.
+Customer analysis of two years of transactions from a UK online gift wholesaler.
 
-**Status: in progress.** Data cleaning is done. Everything below it is being
-built — see [Roadmap](#roadmap) for what is and is not finished yet.
+**Status: in progress.** Cleaning and exploratory analysis are done. The roadmap
+below lists what is not.
 
 ## Data
 
-[UCI Online Retail II](https://archive.ics.uci.edu/dataset/502/online+retail+ii) —
-1,067,371 rows covering 2009-12-01 to 2011-12-09, one row per line item.
+[UCI Online Retail II](https://archive.ics.uci.edu/dataset/502/online+retail+ii).
+1,067,371 rows, 2009-12-01 to 2011-12-09, one row per line item.
 
-The dataset needs real work before it can be analysed. Two examples:
+The file needs fixing before it can be used. Two examples:
 
-- The workbook ships as two sheets whose date ranges overlap by nine days. A
-  straight concatenation adds 22,523 duplicated rows and double-counts 1,088
-  invoices, which inflates December 2010 and everything derived from it.
-- The largest order in the data — 80,995 units, 168,470 — was cancelled in full
-  the same day. Drop the cancellation rows and that customer becomes the biggest
-  account in the business, having spent nothing.
+- It has two sheets that overlap by nine days. Concatenating them adds 22,523
+  duplicate rows and double-counts 1,088 invoices.
+- The largest order, 80,995 units for £168,470, was cancelled 12 minutes later.
+  Drop the cancellation rows and that customer moves from 5,837th to 8th by spend.
 
-Every cleaning rule, what it removed, and what it cost in revenue is recorded in
-[docs/DECISIONS.md](docs/DECISIONS.md), alongside the reasoning for the choices
-that had a real alternative.
+Every rule, what it removed, and what it cost in revenue is in
+[docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Reproducing
 
@@ -35,11 +31,10 @@ python scripts/download_data.py     # fetch the raw workbook into data/raw/
 jupyter lab                         # then run notebooks/ in order
 ```
 
-`notebooks/01_cleaning.ipynb` writes the cleaned tables the rest of the notebooks
-read, so run it first.
+Run `notebooks/01_cleaning.ipynb` first. It writes the tables the other notebooks
+read.
 
-The raw and processed data files are not committed. `download_data.py` fetches
-them from the original source.
+Data files are not committed. `download_data.py` fetches them from the source.
 
 ## Notebooks
 
@@ -47,6 +42,7 @@ them from the original source.
 | --- | --- |
 | [1 · Data cleaning](notebooks/01_cleaning.ipynb) | What was wrong with the raw file and what each fix cost |
 | [2 · Exploratory analysis](notebooks/02_eda.ipynb) | What kind of business this is, in six questions |
+| [3 · RFM segmentation](notebooks/03_rfm.ipynb) | 5,849 customers scored and grouped into eight segments |
 
 ## Layout
 
@@ -59,22 +55,20 @@ outputs/           figures and exported tables
 docs/DECISIONS.md  why the project is built the way it is
 ```
 
-The split is by what a file produces. A notebook produces findings, so the
-analysis lives there — including the cleaning, which has to argue for its rules
-as much as apply them. A script produces a file or a function other code calls,
-which is why only two are left: one fetches the raw data, one holds the chart
-style every figure imports.
+Files are split by what they produce. Notebooks produce findings, so the analysis
+lives there, cleaning included. Scripts produce a file or a function other code
+imports, which is why there are only two.
 
 ## Roadmap
 
 - [x] Data health check and overlap verification
-- [x] Cleaning pipeline with a per-rule audit trail
+- [x] Cleaning, with a record of what each rule removed
 - [x] Exploratory analysis
-- [ ] RFM segmentation
+- [x] RFM segmentation
 - [ ] Cohort retention
 - [ ] Churn prediction
-- [ ] A/B test module (separate public dataset — experiments are not present in
-      transaction data)
+- [ ] A/B test module (uses a separate public dataset; transaction data contains
+      no experiment)
 - [ ] Product recommendation engine
 - [ ] LLM-generated segment personas
 - [ ] Dashboard and written case study

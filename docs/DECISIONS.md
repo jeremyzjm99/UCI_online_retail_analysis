@@ -1,10 +1,10 @@
-﻿# Project Log
+# Project Log
 
-How this project was built, end to end, and why each choice was made.
+How this project was built and why each choice was made.
 
-Read it in order: the route first, then what happened at each stage, then the
-decision records the stages link into. Anything with a real alternative gets a
-numbered record; routine coding steps do not.
+The route comes first, then what happened at each stage, then the decision
+records the stages link to. Choices with a real alternative get a numbered
+record. Routine coding steps do not.
 
 ---
 
@@ -22,8 +22,8 @@ flowchart TD
     TX[("transactions_clean<br/>1,027,003 rows · 19.0M")]
     CU[("customers_clean<br/>796,436 rows · 16.5M")]
 
-    E1["7 · Exploratory analysis"]
-    E2["8 · RFM segmentation"]
+    E1["7 · Exploratory analysis<br/>notebooks/02_eda.ipynb"]
+    E2["8 · RFM segmentation<br/>notebooks/03_rfm.ipynb · D-012 … D-014"]
     E3["9 · Cohort retention"]
     E4["10 · Churn prediction"]
     E5["11 · Recommendation engine"]
@@ -51,19 +51,18 @@ flowchart TD
     classDef todo fill:#f5f5f5,stroke:#a1a1aa,color:#3f3f46,stroke-dasharray:4 3
     classDef data fill:#e3edfb,stroke:#3b6ea8,color:#12283f
 
-    class S1,S2,S3,S4,S5,S6 done
+    class S1,S2,S3,S4,S5,S6,E1,E2 done
     class TX,CU data
-    class E1,E2,E3,E4,E5,E6,AB,OUT todo
+    class E3,E4,E5,E6,AB,OUT todo
 ```
 
-Green is built, blue is data, dashed grey is not written yet. Stages 1 to 6 are
+Green is built, blue is data, dashed grey is not written yet. Stages 1 to 8 are
 complete.
 
-Two things the diagram is meant to make obvious. Stage 6 produces **two** tables
-rather than one, and which one an analysis draws from decides what it can say —
-the reason is [D-006](#d-006--keep-rows-with-no-customer-id-in-a-separate-table).
-And stage 13 hangs off to the side, because a transaction log contains no
-experiment; the A/B module needs its own dataset ([D-002](#d-002--use-uci-online-retail-rather-than-olist-instacart-or-a-behaviour-dataset)).
+Two things to note in the diagram. Stage 6 produces two tables, and which one an
+analysis reads decides what it can say ([D-006](#d-006--keep-rows-with-no-customer-id-in-a-separate-table)).
+Stage 13 sits off to the side because a transaction log contains no experiment,
+so the A/B module needs its own dataset ([D-002](#d-002--use-uci-online-retail-rather-than-olist-instacart-or-a-behaviour-dataset)).
 
 ---
 
@@ -73,60 +72,56 @@ experiment; the A/B module needs its own dataset ([D-002](#d-002--use-uci-online
 
 Two earlier portfolio projects left five things uncovered: quantified business
 impact, a commercial domain, statistical inference, individual-level analytics,
-and predictive modelling. The scope was set to close all five — see
+and predictive modelling. The scope was set to cover all five —
 [D-001](#d-001--build-a-customer-analytics-project-on-e-commerce-transaction-data).
 
 ### 2 · Choose the data
 
-Cohort retention and churn both need customers who buy more than once over a long
-enough period to watch them leave. That requirement, not size or recency, ruled
-the candidates in and out ([D-002](#d-002--use-uci-online-retail-rather-than-olist-instacart-or-a-behaviour-dataset)).
-Between the two editions of the chosen dataset, the longer one was picked because
-25 months can be halved into a feature window and a label window and 13 months
-cannot ([D-003](#d-003--use-online-retail-ii-rather-than-the-original-online-retail)).
+Cohort retention and churn need customers who buy more than once over a long
+enough period to watch them leave. That requirement ruled the candidates in and
+out ([D-002](#d-002--use-uci-online-retail-rather-than-olist-instacart-or-a-behaviour-dataset)).
+Of the two editions of the chosen dataset, the longer one won: 25 months can be
+split into a feature window and a label window, 13 months cannot
+([D-003](#d-003--use-online-retail-ii-rather-than-the-original-online-retail)).
 
 ### 3 · Download
 
 `scripts/download_data.py` fetches and unpacks the workbook. The data is not
-committed; the script is what makes the project reproducible from a clone.
+committed, so this script is what makes the project reproducible from a clone.
 
 ### 4 · Health check, changing nothing
 
-Before writing a single cleaning rule, the raw file was measured. The point was
-to choose the rules against real numbers instead of the assumptions that circulate
-about this dataset.
+The raw file was measured before any cleaning rule was written, so the rules
+could be chosen against real numbers.
 
-What it found: the two sheets overlap by nine days; 22.77% of rows have no
-customer; 2.15% carry a negative quantity; a handful of stock codes are not
-products at all. And the number the whole project rested on — **75.4% of
-customers order more than once, 70.9% are active in two or more months.** Had
-that come back low, the dataset choice in stage 2 would have had to be reversed.
+Findings: the two sheets overlap by nine days, 22.77% of rows have no customer,
+2.15% carry a negative quantity, and some stock codes are not products. The
+number that mattered most was repeat purchasing — **75.4% of customers order more
+than once and 70.9% are active in two or more months.** A low figure here would
+have forced the dataset choice in stage 2 to be reversed.
 
 ### 5 · Verify, and price every rule
 
-Two checks followed, both still measure-only. The first compared the overlapping
-window row by row and found it byte-identical — a duplication rather than a
-revision, which decides the fix. The second attached a row count *and* a revenue
-figure to every candidate rule.
+Two more checks, still measure-only. The first compared the overlapping window
+row by row and found it identical, which decides how to fix it. The second
+attached a row count and a revenue figure to every candidate rule.
 
 Pricing the rules changed two answers. Accounting adjustments are 0.18% of rows
-but −2.68% of revenue, so they could not be waved away as noise. Non-UK rows are
-8.12% of rows but 15.18% of revenue, which is why the analysis keeps all 43
-countries ([D-011](#d-011--keep-all-countries)) instead of taking the usual
-shortcut of UK-only.
+but −2.68% of revenue, so they are not noise. Non-UK rows are 8.12% of rows but
+15.18% of revenue, so the analysis keeps all 43 countries
+([D-011](#d-011--keep-all-countries)) rather than taking the usual UK-only
+shortcut.
 
-These checks ran as throwaway scripts at the time. They now live inside
+These checks ran as throwaway scripts at the time. They now sit inside
 [`notebooks/01_cleaning.ipynb`](../notebooks/01_cleaning.ipynb) next to the rules
-they justify, so the evidence re-runs whenever the cleaning does rather than
-sitting in a file nobody executes again.
+they support, so they re-run whenever the cleaning does.
 
 ### 6 · Clean
 
 [`notebooks/01_cleaning.ipynb`](../notebooks/01_cleaning.ipynb). Five steps, each
-one decision, each reporting what it removed in rows and in revenue. The notebook
-both argues for the rules and applies them: running it writes the two cleaned
-tables and `outputs/tables/cleaning_audit.csv`, which is where these counts come
-from.
+one decision, each reporting what it removed in rows and in revenue. Running the
+notebook writes the two cleaned tables and `outputs/tables/cleaning_audit.csv`,
+which is where these counts come from.
 
 | Step | What it removes | Decision | Rows | Revenue |
 | --- | --- | --- | ---: | ---: |
@@ -139,25 +134,51 @@ from.
 | 5 | Rows with no `Customer ID`, and accounting entries | [D-006](#d-006--keep-rows-with-no-customer-id-in-a-separate-table), [D-008](#d-008--split-non-product-stock-codes-three-ways) | −230,567 | −2,520,898 |
 | | **`customers_clean`** — RFM, cohort retention, churn | | **796,436** | **16,493,109** |
 
-Step 4 raises revenue instead of lowering it, because the rows it drops carry
-negative money — five bad-debt entries priced below zero, two of them at −53,594
-and −44,031.
+Step 4 raises revenue because the rows it drops carry negative money: five
+bad-debt entries priced below zero, two of them at −53,594 and −44,031.
 
-Two rules remove no rows and so do not appear in the table.
+Two rules remove no rows and are not in the table.
 [D-007](#d-007--net-returns-against-purchases-but-exclude-them-from-basket-analysis)
-leaves returns in place and lets them net off when customer value is summed.
+leaves returns in place so they net off when customer value is summed.
 [D-010](#d-010--cut-the-analysis-at-2011-11-30) keeps December 2011 but flags it,
-so trends can exclude the part month without the rows being lost.
+so trends can exclude the part month without losing the rows.
 
-The pipeline also reports every stock code no rule accounts for. That report is
-what caught `ADJUST2` — an accounting entry that had been reaching the customer
-table as though it were a purchase. See the revision note in
+The notebook also lists every stock code no rule accounts for. That list caught
+`ADJUST2`, an accounting entry that was reaching the customer table as a
+purchase. See the revision note in
 [D-008](#d-008--split-non-product-stock-codes-three-ways).
 
-### 7 onward
+### 7 · Exploratory analysis
 
-Not built yet. The roadmap in the README tracks what is finished; this log gains
-a stage section and its decision records as each one lands.
+[`notebooks/02_eda.ipynb`](../notebooks/02_eda.ipynb). Six questions about the
+business before any modelling starts.
+
+Four findings carry forward. The top 5% of customers hold 51% of revenue, which
+is the case for segmenting. One-off customers are 24% of the base and 2.7% of
+revenue, so the money is in retention rather than acquisition. November peaks in
+both years and December halves, which fits a wholesaler supplying shops rather
+than a retailer selling to households — the data shows the shape but cannot prove
+the explanation. And 76% of customers order more than once, which is the
+behaviour cohort and churn analysis need.
+
+### 8 · RFM segmentation
+
+[`notebooks/03_rfm.ipynb`](../notebooks/03_rfm.ipynb). 5,849 customers scored on
+recency, frequency and monetary value, then grouped into eight segments.
+D-012 to D-014.
+
+Champions and Loyal are 36.7% of customers and 75.1% of revenue. At Risk and
+Cannot Lose are 1,213 customers with a median of six and nine orders who have
+gone quiet, which makes them the retention target. Lost and Hibernating are 28.4%
+of the list and 4.4% of revenue.
+
+Writes `data/processed/rfm_segments.parquet` for the churn model and the LLM
+personas.
+
+### 9 onward
+
+Not built yet. The README roadmap tracks what is finished. This log gains a stage
+section and its decision records as each one lands.
 
 ---
 
@@ -167,11 +188,10 @@ a stage section and its decision records as each one lands.
 | --- | --- |
 | Decided | Settled, with the reasoning below |
 | Open | Still being decided |
-| Revised | Changed later; the original reasoning is kept, along with the reason for the change |
+| Revised | Changed later; the original reasoning is kept along with the reason for the change |
 
-Every record states what the decision cost, in rows and in money, so the
-trade-off is visible rather than asserted. Where something was assumed rather
-than checked, the record says so.
+Each record states what the decision cost in rows and in money. Where something
+was assumed rather than checked, the record says so.
 
 ---
 
@@ -187,12 +207,12 @@ and predictive modelling.
 **Decision.** Build a customer analytics case study covering RFM segmentation,
 cohort retention, churn prediction, an A/B test module, and quantified
 recommendations, with a product recommendation engine and LLM-generated segment
-personas layered on top.
+personas on top.
 
 **Why.** Transaction data with repeat purchases supports segmentation, retention
-and churn from a single table, so one dataset covers four of the five gaps. A/B
-testing is the exception — it is not present in transaction data and is handled
-separately (see D-002).
+and churn from one table, so a single dataset covers four of the five gaps. A/B
+testing is the exception. It is not present in transaction data and is handled
+separately (D-002).
 
 ---
 
@@ -200,9 +220,9 @@ separately (see D-002).
 
 **Status:** Decided (2026-08-04)
 
-**Context.** Cohort retention and churn modelling both require the same thing:
-customers who buy more than once, over a period long enough to observe them
-leaving. That requirement, not size or recency, is what rules datasets out.
+**Context.** Cohort retention and churn modelling both need customers who buy
+more than once, over a period long enough to observe them leaving. That
+requirement rules datasets out, not size or recency.
 
 **Decision.** Use the UCI Online Retail data as the main dataset. Source a
 separate public A/B test dataset for the experimentation module.
@@ -210,29 +230,27 @@ separate public A/B test dataset for the experimentation module.
 **Alternatives rejected.**
 
 - *Olist (Brazilian e-commerce, 2016–2018).* Richer schema and product reviews,
-  but very few customers order more than once. Retention, cohort and churn
+  but very few customers order more than once, so retention, cohort and churn
   analysis would all have had too little signal. Reviews only mattered for
   sentiment analysis, which is out of scope.
 - *Instacart.* Strong basket data, but no price field and anonymised timestamps.
-  Without money there is no monetary value in RFM and no revenue impact to
-  quantify; without real dates there are no cohorts.
+  No money means no monetary value in RFM and no revenue impact to quantify. No
+  real dates means no cohorts.
 - *REES46 behaviour data (2019–2020).* More recent, real, and would have allowed
-  a conversion funnel. Rejected on the grounds that its repeat-purchase rate was
-  unverified, its seven-month span is short for cohort work, and its size is a
-  burden. The recency gain was judged smaller than the risk of repeating the
-  Olist problem.
+  a conversion funnel. Rejected because its repeat-purchase rate was unverified,
+  its seven-month span is short for cohort work, and its size is a burden. The
+  recency gain was judged smaller than the risk of repeating the Olist problem.
 - *Sample Superstore.* Around 10k rows and too clean to be credible.
 
 **Known cost.** The data runs from 2009 to 2011, so it is roughly fifteen years
 old, and it is a widely used dataset. Public transaction data with customer-level
 purchase histories is rarely released and recent alternatives are mostly
-synthetic, so recency was traded for real repeat-purchase behaviour. The dataset
-being well known is addressed by depth of analysis rather than by switching
-datasets — see the analysis scope in D-001.
+synthetic, so recency was traded for real repeat-purchase behaviour. Depth of
+analysis is what separates this from other work on the same dataset (D-001).
 
-**Verified afterwards.** The repeat-purchase rate was measured before any
-analysis was written: 5,942 customers, 75.4% with two or more orders, 70.9%
-active in two or more distinct months. This is what Olist could not offer.
+**Verified afterwards.** Repeat purchasing was measured before any analysis was
+written: 5,942 customers, 75.4% with two or more orders, 70.9% active in two or
+more distinct months. Olist could not offer this.
 
 ---
 
@@ -241,23 +259,22 @@ active in two or more distinct months. This is what Olist could not offer.
 **Status:** Decided (2026-08-04)
 
 **Context.** Two versions of the same retailer's data exist. The original covers
-2010-12 to 2011-12 (about 13 months, 542k rows). Online Retail II prepends a
-year, covering 2009-12 to 2011-12 (about 25 months, 1.07M rows). The schema is
-the same; three columns are renamed (`InvoiceNo`→`Invoice`, `UnitPrice`→`Price`,
-`CustomerID`→`Customer ID`).
+2010-12 to 2011-12, about 13 months and 542k rows. Online Retail II adds a year
+in front, covering 2009-12 to 2011-12, about 25 months and 1.07M rows. The schema
+is the same. Three columns are renamed: `InvoiceNo`→`Invoice`,
+`UnitPrice`→`Price`, `CustomerID`→`Customer ID`.
 
 **Decision.** Use Online Retail II.
 
-**Why.** The extra year is what makes a clean churn design possible. With 25
-months the data splits into a 12-month feature window and a 12-month label
-window, so features are built only from behaviour that precedes the outcome being
-predicted. With 13 months the feature window has to be squeezed to a few months,
-which weakens the features and shrinks the modelling population. Cohort analysis
-also improves: 24 monthly cohorts instead of 12.
+**Why.** The extra year makes a clean churn design possible. 25 months splits
+into a 12-month feature window and a 12-month label window, so features come only
+from behaviour that precedes the outcome. 13 months forces the feature window
+down to a few months, which weakens the features and shrinks the modelling
+population. Cohort analysis also gains 24 monthly cohorts instead of 12.
 
-**Not claimed.** Online Retail II has not been verified to be a strict superset
-of the original — the overlapping period was not compared against the older file,
-only the two sheets within Online Retail II were compared (D-004).
+**Not claimed.** Online Retail II has not been verified as a strict superset of
+the original. The overlapping period was never compared against the older file.
+Only the two sheets inside Online Retail II were compared (D-004).
 
 ---
 
@@ -265,32 +282,31 @@ only the two sheets within Online Retail II were compared (D-004).
 
 **Status:** Decided (2026-08-04)
 
-**Context.** Online Retail II ships as two sheets, `Year 2009-2010`
-(2009-12-01 to 2010-12-09) and `Year 2010-2011` (2010-12-01 to 2011-12-09). The
-nine days from 2010-12-01 to 2010-12-09 appear in both. Concatenating the sheets
-without checking adds 22,523 duplicated rows and 1,088 double-counted invoices,
-which inflates December 2010 and every metric derived from it.
+**Context.** Online Retail II ships as two sheets, `Year 2009-2010` (2009-12-01 to
+2010-12-09) and `Year 2010-2011` (2010-12-01 to 2011-12-09). The nine days from
+2010-12-01 to 2010-12-09 are in both. Concatenating the sheets without checking
+adds 22,523 duplicate rows and 1,088 double-counted invoices, which inflates
+December 2010 and everything derived from it.
 
 **Decision.** Drop rows dated on or after 2010-12-01 from the first sheet, then
 concatenate.
 
-**Why not `drop_duplicates()` on the combined frame.** It would also remove
-11,812 within-sheet duplicate rows that are a separate question with a separate
-answer (D-005). Trimming removes exactly the rows the concatenation created and
-nothing else.
+**Why not `drop_duplicates()` on the combined frame.** It would also remove the
+11,812 within-sheet duplicates, which are a separate question with a separate
+answer (D-005). Trimming removes only what the concatenation created.
 
 **Why trim the first sheet and not the second.** The first sheet stops on
-2010-12-09 while the second covers December 2010 in full. Trimming the second
-sheet instead would silently discard 10–31 December 2010.
+2010-12-09. The second covers December 2010 in full. Trimming the second would
+discard 10–31 December 2010.
 
 **Verification.** The two overlapping slices were sorted and compared row by row
-and are identical, so the window is a true duplication rather than a revision.
-The arithmetic closes: 34,335 duplicates before the trim minus 11,812 after
-equals the 22,523 rows removed. December 2010 falls from 65,004 rows to 42,481
-and stays a complete month.
+and are identical, so this is a duplication rather than a revision. The
+arithmetic closes: 34,335 duplicates before the trim minus 11,812 after equals
+the 22,523 rows removed. December 2010 falls from 65,004 rows to 42,481 and
+remains a complete month.
 
 **Cost.** 22,523 rows removed. Combined data: 1,044,848 rows, 18,909,762 in
-revenue before any cleaning.
+revenue before any further cleaning.
 
 ---
 
@@ -298,21 +314,20 @@ revenue before any cleaning.
 
 **Status:** Decided (2026-08-05)
 
-**Context.** After the December 2010 window is fixed (D-004), 11,812 rows remain
-that are exact duplicates within a single sheet — same invoice, product,
-quantity, price and timestamp. That is 1.13% of rows and 0.29% of revenue.
+**Context.** After D-004, 11,812 rows remain that are exact duplicates within a
+single sheet: same invoice, product, quantity, price and timestamp. That is 1.13%
+of rows and 0.29% of revenue.
 
 **Decision.** Drop them.
 
 **Why.** A repeated line item on one invoice is possible, but an identical
-timestamp to the minute points at a write that happened twice rather than a
-customer buying the same thing twice. The revenue at stake is small enough that
-either answer leaves the headline numbers intact, while keeping them would
-overstate how often two products appear on the same invoice — which is the input
-to the recommendation engine.
+timestamp to the minute suggests a write that happened twice. The revenue at
+stake is small enough that either answer leaves the headline numbers intact.
+Keeping them would overstate how often two products appear on the same invoice,
+which feeds the recommendation engine.
 
-**Acknowledged.** This cannot be proven from the data alone. Some of these rows
-may be genuine.
+**Acknowledged.** This cannot be proven from the data. Some of these rows may be
+genuine.
 
 ---
 
@@ -321,23 +336,22 @@ may be genuine.
 **Status:** Decided (2026-08-05)
 
 **Context.** 235,287 rows (22.52% of rows, 13.57% of revenue) have no
-`Customer ID`. They cannot carry customer-level analysis, but the revenue on them
-was really earned.
+`Customer ID`. They cannot support customer-level analysis. The revenue on them
+was still earned.
 
-**Decision.** Do not drop them. Produce two tables:
+**Decision.** Keep them, and produce two tables:
 
 - `transactions_clean` — every row that survives cleaning. Used for revenue,
   product and seasonality work.
 - `customers_clean` — the subset with a `Customer ID`. Used for RFM, cohort
   retention and churn.
 
-**Why.** Dropping them outright would understate revenue by 13.57%, and every
-business number in the case study would be wrong by that margin. Restricting the
-customer-level work instead of the whole dataset keeps each analysis on the
-population it can actually support.
+**Why.** Dropping them would understate revenue by 13.57%, and every business
+number in the case study would be wrong by that margin. Restricting the
+customer-level work instead keeps each analysis on the population it can support.
 
-**Cost.** Any figure quoted from the two tables differs, so every reported number
-has to name which table it came from.
+**Cost.** The two tables report different figures, so every number has to name
+which one it came from.
 
 ---
 
@@ -345,33 +359,31 @@ has to name which table it came from.
 
 **Status:** Decided (2026-08-05)
 
-**Context.** 19,165 rows carry a cancellation invoice (prefix `C`), 22,557 rows
-have a negative quantity, and both come to about −1.47M, or −7.75% of revenue.
-Two further invoices use an `A` prefix for bad-debt adjustments. The largest
-order in the dataset, invoice 581483 — 80,995 units of PAPER CRAFT, LITTLE
-BIRDIE, 168,470 — is cancelled in full by invoice C581484 the same day.
+**Context.** 19,165 rows carry a cancellation invoice (prefix `C`) and 22,557 rows
+have a negative quantity. Both come to about −1.47M, or −7.75% of revenue. Two
+further invoices use an `A` prefix for bad-debt adjustments. The largest order in
+the dataset, invoice 581483 for 80,995 units of PAPER CRAFT, LITTLE BIRDIE at
+168,470, is cancelled in full by invoice C581484 twelve minutes later.
 
-**Decision.** Keep negative rows, labelled by invoice type. Let customer-level
-monetary value be the sum of signed revenue, so returns net off. Use only
-positive-quantity rows for basket and recommendation work.
+**Decision.** Keep negative rows, labelled by invoice type. Customer-level
+monetary value is the sum of signed revenue, so returns net off. Basket and
+recommendation work uses positive-quantity rows only.
 
-**Why.** Deleting the negative rows alone would leave the 581483 customer looking
-like the single largest account in the business, having in fact spent nothing —
-and the same distortion, smaller, would run through every segment. Netting was
-checked before being adopted: 92.0% of negative rows match a positive purchase of
-the same product by the same customer, so the two sides genuinely pair up.
+**Why.** Deleting the negative rows moves the 581483 customer from 5,837th to 8th
+by spend, on a real net spend of £2.90. The same distortion, smaller, would run
+through every segment. Netting was checked before being adopted: 92.0% of
+negative rows match a positive purchase of the same product by the same customer,
+so the two sides pair up.
 
-Basket analysis is excluded from the netting because a returned product is not
-evidence of preference; feeding returns into the recommendation engine would
-teach it to recommend things people sent back.
+Basket analysis is excluded because a returned product is not evidence of
+preference. Feeding returns into the recommendation engine would teach it to
+recommend things people sent back.
 
-**Noted, then confirmed.** Negative-quantity rows that are not cancellations were
-expected to net to roughly zero revenue, because most of them are priced at zero
-— write-offs and breakages rather than customer returns. Running the pipeline
-bears this out: 22,557 negative rows before cleaning become 19,099 after, a drop
-of 3,458 rows, but the return total moves only from −1,465,677 to −1,462,402, a
-difference of 3,275. The rows D-009 removed were carrying almost no money, which
-is what a write-off looks like.
+**Confirmed later.** Negative-quantity rows that are not cancellations were
+expected to net to roughly zero revenue, since most are priced at zero and are
+write-offs rather than customer returns. The pipeline bears this out: 22,557
+negative rows before cleaning become 19,099 after, a drop of 3,458 rows, while
+the return total moves only from −1,465,677 to −1,462,402, a difference of 3,275.
 
 ---
 
@@ -380,54 +392,61 @@ is what a write-off looks like.
 **Status:** Decided (2026-08-05)
 
 **Context.** `StockCode` is not always a product. Accounting adjustments (`M`,
-`B`, `D`, `S`, `BANK CHARGES`, `AMAZONFEE`, `ADJUST`, `CRUK`) are 1,918 rows —
+`B`, `D`, `S`, `BANK CHARGES`, `AMAZONFEE`, `ADJUST`, `CRUK`) are 1,918 rows,
 0.18% of rows but −2.68% of revenue. Postage codes (`POST`, `DOT`, `C2`) carry
-+2.29% of revenue. Gift vouchers are 100 rows and negligible. `TEST001` is
-described as "This is a test product."
++2.29% of revenue. Gift vouchers are 100 rows. `TEST001` is described as "This is
+a test product."
 
-**Decision.** Classify every row into `product`, `postage`, `voucher` or
+Three signs mark the accounting rows: quantity is always ±1, the price holds a
+whole transaction value such as 6,706.71 or −53,594.36, and there is no customer
+attached. Postage rows have none of these — they have customers, ordinary
+quantities and ordinary prices.
+
+**Decision.** Classify every row as `product`, `postage`, `voucher` or
 `adjustment`, and treat each on its own terms:
 
 - `postage` — counts as revenue, because the customer paid it. Excluded from
-  product and basket analysis, because it is not a product.
+  product and basket analysis.
 - `adjustment` — excluded from customer-level analysis, because it records an
-  accounting event rather than a purchase. Reported separately so the −507k does
-  not silently disappear.
-- `voucher` — treated as a product; too small to matter either way.
+  accounting event. Reported separately so the −507k does not disappear.
+- `voucher` — treated as a product. Too small to matter either way.
 - `TEST001` — dropped everywhere.
 
-**Why not one rule for all of them.** By row count these codes look like noise at
-half a percent. By money they are not: 43 AMAZONFEE rows alone carry −260,764.
-A single rule would either delete half a million pounds of real accounting or
-leave non-purchases sitting inside customer purchase histories.
+**Why not one rule for all of them.** By row count these codes are half a percent.
+By money they are not: 43 AMAZONFEE rows carry −260,764. One rule would either
+delete half a million pounds of real accounting or leave non-purchases inside
+customer purchase histories.
 
-**Revised (2026-08-05) — fixed lists were the wrong shape.** The first version of
-this rule used exact code lists, and the pipeline reports any code no rule claims.
-That report caught six: `TEST002`, `ADJUST2`, `C3`, `SP1002`, `PADS` and `GIFT`.
+**Revised (2026-08-05) — fixed lists were the wrong approach.** The first version
+used exact code lists. The notebook reports any code no rule claims, and that
+report caught six: `TEST002`, `ADJUST2`, `C3`, `SP1002`, `PADS` and `GIFT`.
 
-`ADJUST2` was the one that mattered. It is an accounting entry — "Adjustment by
-Peter on Jun 25 2010" — and because no rule claimed it, it fell to the default
-label and passed into the customer table as though a customer had bought
-something. `TEST002` is the same test product as `TEST001` and survived for the
-same reason.
+`ADJUST2` mattered most. It is an accounting entry, "Adjustment by Peter on Jun 25
+2010", and because no rule claimed it, it took the default label and passed into
+the customer table as a purchase. `TEST002` is the same test product as `TEST001`
+and survived for the same reason.
 
 Two changes followed:
 
 - Codes that come in numbered families are matched by pattern rather than listed:
   `^TEST\d*$`, `^ADJUST\d*$`, `^C\d+$`. A future `TEST003` cannot slip through.
-  `SP1002` and `PADS` were misfiled as unknown when they are ordinary products.
+  `SP1002` and `PADS` were filed as unknown when they are ordinary products.
 - The customer table now excludes unclassified rows as well as adjustments. An
-  unrecognised stock code is not evidence that a purchase happened, so the safe
-  default is to hold it out rather than let it in.
+  unrecognised stock code is not evidence that a purchase happened.
 
-The lesson is about the default, not the six codes: an unclassified row was
-being treated as a purchase, so a gap in the rules turned into silent
-contamination of the customer data. Reporting unclassified codes is what made
-that visible — with a catch-all `else` branch it would not have been.
+The default label was the real problem. Unclassified rows were being treated as
+purchases, so a gap in the rules quietly contaminated the customer data. Printing
+the unclassified codes is what surfaced it. A catch-all `else` branch would not
+have.
 
-**Result.** Every stock code now matches a rule and the unclassified bucket is
-empty. Product count rose from 4,737 to 4,739 (`SP1002` and `PADS`), adjustment
-rows from 1,879 to 1,882, and dropped test rows from 15 to 17.
+**Result.** Every stock code matches a rule and the unclassified bucket is empty.
+Product count rose from 4,737 to 4,739 (`SP1002` and `PADS`), adjustment rows from
+1,879 to 1,882, and dropped test rows from 15 to 17.
+
+**Known imprecision.** `PADS` is classified as a product on the strength of its
+description, "PADS TO MATCH ALL CUSHIONS". Its price is 0.001 and its quantity is
+always 1, which looks more like an internal placeholder than a sale. It is 18 rows
+and about zero revenue, so it was left as is rather than given its own rule.
 
 ---
 
@@ -435,16 +454,17 @@ rows from 1,879 to 1,882, and dropped test rows from 15 to 17.
 
 **Status:** Decided (2026-08-05)
 
-**Context.** 6,029 rows (0.58% of rows, −0.84% of revenue). Zero prices look like
-giveaways, samples or a price left blank; the five negative prices are bad-debt
-adjustments.
+**Context.** 6,016 rows, 0.58% of rows and −0.84% of revenue. Zero prices look
+like giveaways, samples or a price left blank. The five negative prices are
+bad-debt adjustments.
 
 **Decision.** Drop them.
 
-**Why.** A row recording units shipped at no charge pulls down average order
-value and average unit price without describing a sale. Keeping them would make
-every per-unit figure in the case study slightly wrong in a way that is hard to
-explain.
+**Why.** A row recording units shipped at no charge pulls down average order value
+and average unit price without describing a sale.
+
+**Side effect.** Removing them raises total revenue by 158,676, because the
+negative-price rows carry that much between them.
 
 ---
 
@@ -456,11 +476,10 @@ explain.
 25,526 rows against 60,742 in October and 84,711 in November.
 
 **Decision.** Keep the rows in `transactions_clean` but flag them, exclude them
-from any monthly trend, and set the analysis cut-off at 2011-11-30.
+from any monthly trend, and cut the analysis at 2011-11-30.
 
-**Why.** Plotted as a full month, the part month draws a collapse in sales that
-did not happen — the kind of chart error that is difficult to spot once it is in
-a dashboard.
+**Why.** Plotted as a full month, the part month shows a fall in sales that did
+not happen.
 
 **Consequence for the churn model.** The 24 usable months split evenly:
 
@@ -469,9 +488,9 @@ a dashboard.
 | Feature | 2009-12-01 → 2010-11-30 | Build RFM and behavioural features |
 | Label | 2010-12-01 → 2011-11-30 | Observe whether the customer bought again |
 
-Features are drawn only from behaviour that precedes the outcome, so nothing
-about the label leaks into the inputs. This split is the reason for choosing
-Online Retail II over the original (D-003): 13 months cannot be halved this way.
+Features come only from behaviour that precedes the outcome, so nothing about the
+label leaks into the inputs. This split is why Online Retail II was chosen over
+the original (D-003). 13 months cannot be halved this way.
 
 ---
 
@@ -479,12 +498,97 @@ Online Retail II over the original (D-003): 13 months cannot be halved this way.
 
 **Status:** Decided (2026-08-04)
 
-**Context.** The United Kingdom is 91.9% of rows, and restricting the analysis to
-one country is a common simplification.
+**Context.** The United Kingdom is 91.9% of rows. Restricting the analysis to one
+country is a common simplification.
 
 **Decision.** Keep all 43 countries.
 
-**Why.** Non-UK rows are 8.12% of rows but 15.18% of revenue — close to twice the
-revenue per row, consistent with larger export wholesale orders. Dropping them
-would discard the highest-value customers, which is the opposite of what a
-customer analytics project should do.
+**Why.** Non-UK rows are 8.12% of rows but 15.18% of revenue, close to twice the
+revenue per row, which fits larger export wholesale orders. Dropping them would
+discard the highest-value customers.
+
+**Confirmed in the EDA.** The UK averages £368 per order, the lowest of the ten
+largest markets. Everywhere else averages £635, and the Netherlands £2,202. Order
+counts outside the UK are small — Denmark is 53 orders — so those averages are
+unstable and are treated as a lead rather than a finding.
+---
+
+## D-012 — Use 2011-12-01 as the RFM snapshot date
+
+**Status:** Decided (2026-08-06)
+
+**Context.** Recency is measured against a fixed date. The data runs to
+2011-12-09, but D-010 cuts the analysis at 2011-11-30 because December 2011 is a
+part month.
+
+**Decision.** Snapshot = 2011-12-01. Recency is days between a customer's last
+order and that date.
+
+**Why.** Using the true last date would mix in nine days of a month that is
+excluded everywhere else, so recency would disagree with every other figure in
+the project.
+
+**Cost.** 5,849 customers are scored instead of 5,877. The missing 28 only
+ordered during the excluded part month, so they have no history to score.
+
+---
+
+## D-013 — Score frequency with fixed bands, not quintiles
+
+**Status:** Decided (2026-08-06)
+
+**Context.** Recency and monetary split cleanly into quintiles, about 1,170
+customers each. Frequency does not: 1,452 customers, 24.8% of the base, have
+exactly one order, so the 20th percentile is 1.
+
+**Decision.** Score frequency on fixed bands — 1, 2, 3–4, 5–9, 10+ — and keep
+quintiles for recency and monetary.
+
+**Why.** Forcing five equal groups puts customers with one order into both score
+1 and score 2. Two customers with identical behaviour get different scores, and
+the split between them is arbitrary. Fixed bands each mean something that can be
+stated in a sentence.
+
+**Result.** Bands hold 24.8%, 15.0%, 18.8%, 20.9% and 20.5% of customers, so the
+groups stay reasonably even without the arbitrary split. The top band, 10 or more
+orders, is 20.5% of customers and 72.5% of revenue.
+
+---
+
+## D-014 — Define segments on recency and frequency, not monetary
+
+**Status:** Decided (2026-08-06)
+
+**Context.** RFM scores can be combined many ways. A common approach concatenates
+all three into a code such as 555, which produces 125 groups — too many to act on.
+
+**Decision.** Assign each of the 25 recency-by-frequency cells to one of eight
+segments. Monetary is carried alongside for prioritising within a segment rather
+than defining membership.
+
+| | F1 | F2 | F3 | F4 | F5 |
+| --- | --- | --- | --- | --- | --- |
+| **R5** | New | New | Loyal | Loyal | Champions |
+| **R4** | New | New | Loyal | Loyal | Loyal |
+| **R3** | Cooling | Cooling | Loyal | At Risk | At Risk |
+| **R2** | Hibernating | Hibernating | At Risk | At Risk | Cannot Lose |
+| **R1** | Lost | Lost | Hibernating | Cannot Lose | Cannot Lose |
+
+**Why.** Recency and frequency describe behaviour: whether someone is still
+active and whether buying is a habit. Two customers with the same recency and
+frequency need the same treatment whatever they spent, so spend ranks them inside
+a group instead of splitting the group. Every cell has exactly one label, so the
+segments do not overlap and the counts add up.
+
+**Why Cannot Lose is separate from At Risk.** Both have gone quiet. A customer
+with nine orders behind them going quiet for 417 days means something different
+from one with six going quiet for 176, and the response is different — a direct
+conversation rather than a campaign.
+
+**Result.** Champions 542 customers and 48.6% of revenue; Loyal 1,600 and 26.5%;
+At Risk 1,011 and 13.7%; Cannot Lose 202 and 4.4%; Hibernating 782 and 2.4%; Lost
+876 and 2.0%; New 481 and 1.4%; Cooling 355 and 1.1%.
+
+**Not claimed.** The £2.93m held by At Risk and Cannot Lose is historical spend
+over two years, not revenue about to be lost. What is at stake depends on how
+much those customers would have bought next, which the churn model estimates.
