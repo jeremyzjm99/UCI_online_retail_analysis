@@ -25,7 +25,7 @@ retention, not acquisition — which is what makes the churn work worth doing.
 
 **A churn model is only half the answer; ranking is the other half.** Logistic
 regression scores ROC AUC 0.793 on a held-out quarter. Ranking a contact list by
-churn probability alone covers 8.7% of the revenue at risk at a 10% list size.
+churn probability alone covers 8.5% of the revenue at risk at a 10% list size.
 Ranking by probability × customer value covers 33.4% from the same budget,
 because the customers the model is most confident about are the cheapest ones to
 lose.
@@ -66,7 +66,7 @@ The file needs real work before it can be used. Three examples:
   error.
 - The largest order in the data, 80,995 units for £168,470, was cancelled twelve
   minutes later. Delete the cancellation rows and that customer moves from
-  5,837th to 8th by spend, on a real net spend of £2.90.
+  5,866th to 8th by spend, on a real net spend of £2.90.
 - An accounting entry (`ADJUST2`, "Adjustment by Peter on Jun 25 2010") was
   reaching the customer table as though someone had bought something. It was
   caught because the pipeline reports every stock code no rule accounts for.
@@ -110,7 +110,7 @@ recovery at month 12 of the retention curve looked like an anniversary effect an
 turned out to be seasonal — the check is in the notebook.
 
 **Report what the numbers cost.** Accounting adjustments are 0.18% of rows and
-−2.68% of revenue; non-UK rows are 8.12% of rows and 15.18% of revenue. Both
+−1.83% of revenue; non-UK rows are 8.25% of rows and 15.09% of revenue. Both
 decisions changed once the money was attached to the row count.
 
 **Say what was not established.** An ablation shows the churn model's eleven
@@ -136,15 +136,21 @@ Data files are not committed; `download_data.py` fetches them from the source.
 Regenerating those personas does: copy `.env.example` to `.env`, add an
 `ANTHROPIC_API_KEY`, and run `python scripts/generate_personas.py`.
 
+For the dashboard, `python scripts/export_for_bi.py` writes a seven-table star
+schema to `data/processed/bi/` and reconciles its totals against the source
+tables on every run. [docs/DASHBOARD.md](docs/DASHBOARD.md) specifies what to
+build on it.
+
 ## Layout
 
 ```
 data/raw/          the workbook as downloaded
-data/processed/    cleaned tables, RFM segments, churn scores
+data/processed/    cleaned tables, RFM segments, churn scores, bi/ export
 notebooks/         the analysis, in order
-scripts/           download_data.py, viz_style.py, generate_personas.py
+scripts/           download_data.py, viz_style.py, generate_personas.py, export_for_bi.py
 outputs/           13 figures and 8 exported tables
-docs/DECISIONS.md  the project log — route, stages, and 25 decision records
+docs/DECISIONS.md  the project log — route, stages, and 27 decision records
+docs/DASHBOARD.md  the Tableau build, sheet by sheet
 ```
 
 Files are split by what they produce. Notebooks produce findings, so the analysis
@@ -162,4 +168,7 @@ imports.
 - [x] A/B test module (designed, not run)
 - [x] Product recommendation engine
 - [x] LLM-generated segment personas
-- [ ] Power BI dashboard
+- [x] Written case study
+- [x] Dashboard export and build specification ([docs/DASHBOARD.md](docs/DASHBOARD.md))
+- [x] Audit of every quoted number against a live output
+- [ ] Tableau workbook published (built by hand from the exported tables)

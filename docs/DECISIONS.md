@@ -29,7 +29,10 @@ flowchart TD
     E5["11 · Recommendation engine<br/>notebooks/07_recommendations.ipynb · D-022 · D-023"]
     E6["12 · LLM segment personas<br/>notebooks/08_personas.ipynb · D-024 · D-025"]
     AB["13 · A/B test design<br/>notebooks/06_ab_design.ipynb · D-020 · D-021"]
-    OUT["14 · Dashboard and written case study"]
+    OUT["14 · Written case study<br/>README.md"]
+    BI["15 · Dashboard export<br/>scripts/export_for_bi.py · D-026"]
+    TAB["Tableau Public<br/>built by hand · DASHBOARD.md"]
+    AUD["16 · Number audit<br/>D-027"]
 
     S1 --> S2 --> S3 --> S4 --> S5 --> S6
     S6 --> TX
@@ -46,18 +49,25 @@ flowchart TD
     E5 --> OUT
     E6 --> OUT
     AB --> OUT
+    TX --> BI
+    CU --> BI
+    E4 --> BI
+    BI --> TAB
+    OUT --> AUD
 
     classDef done fill:#dff5e1,stroke:#3d7a4e,color:#12331d
     classDef todo fill:#f5f5f5,stroke:#a1a1aa,color:#3f3f46,stroke-dasharray:4 3
     classDef data fill:#e3edfb,stroke:#3b6ea8,color:#12283f
 
-    class S1,S2,S3,S4,S5,S6,E1,E2,E3,E4,AB,E5,E6 done
+    class S1,S2,S3,S4,S5,S6,E1,E2,E3,E4,AB,E5,E6,OUT,BI,AUD done
     class TX,CU data
-    class OUT todo
+    class TAB todo
 ```
 
-Green is built, blue is data, dashed grey is not written yet. Everything except the dashboard and written case study is
-complete.
+Green is built, blue is data, dashed grey is not built yet. Everything in this
+repository is complete; the dashed box is the Tableau workbook, which is
+assembled by hand in Tableau Desktop from the exported tables and the
+specification in [DASHBOARD.md](DASHBOARD.md).
 
 Two things to note in the diagram. Stage 6 produces two tables, and which one an
 analysis reads decides what it can say ([D-006](#d-006--keep-rows-with-no-customer-id-in-a-separate-table)).
@@ -108,8 +118,8 @@ row by row and found it identical, which decides how to fix it. The second
 attached a row count and a revenue figure to every candidate rule.
 
 Pricing the rules changed two answers. Accounting adjustments are 0.18% of rows
-but −2.68% of revenue, so they are not noise. Non-UK rows are 8.12% of rows but
-15.18% of revenue, so the analysis keeps all 43 countries
+but −1.83% of revenue, so they are not noise. Non-UK rows are 8.25% of rows but
+15.09% of revenue, so the analysis keeps all 43 countries
 ([D-011](#d-011--keep-all-countries)) rather than taking the usual UK-only
 shortcut.
 
@@ -200,11 +210,13 @@ held-out quarter and the random forest does not beat it. An ablation shows the
 three RFM features carry the whole score; the other eight add nothing.
 
 The useful part is what happens to the probability afterwards. Ranking a contact
-list by probability alone covers 8.7% of the revenue lost to churn at a 10% list.
+list by probability alone covers 8.5% of the revenue lost to churn at a 10% list.
 Ranking by probability times customer value covers 33.4% from the same budget
 (D-018).
 
-Writes `data/processed/churn_scores.parquet`.
+Writes `data/processed/churn_scores.parquet` and, for the dashboard,
+`data/processed/churn_ranked_test.parquet` — the held-out set, so the targeting
+curve on the dashboard is the out-of-sample one (D-026).
 
 ### 11 · A/B test design
 
@@ -246,10 +258,30 @@ forbids invented demographics, the response shape is fixed with a JSON schema
 rather than requested in prose, and the notebook checks figures quoted in the
 generated text against the segment table — all four spot-checks match.
 
-### 14 onward
+### 14 · Written case study
 
-Not built yet. The README roadmap tracks what is finished. This log gains a stage
-section and its decision records as each one lands.
+The [README](../README.md). Leads with what the analysis found, then what it
+could not establish, then the data problems and the method table. The order is
+deliberate — a reader who stops after the first screen should still have the
+findings.
+
+### 15 · Dashboard
+
+[`scripts/export_for_bi.py`](../scripts/export_for_bi.py) exports a seven-table
+star schema; [DASHBOARD.md](DASHBOARD.md) specifies three dashboards on it, sheet
+by sheet. Tableau rather than Power BI, because a `.pbix` in a repository cannot
+be opened without the software and a Tableau Public workbook is a link anyone can
+click. D-026.
+
+The build itself happens in Tableau Desktop and is not in this repository. What
+is here is the data it runs on and the specification it follows.
+
+### 16 · Number audit
+
+Every figure quoted in the notebooks, the README and this log, checked against a
+live notebook output. Ten stale numbers, one misread coefficient and three
+unsourced figures were found and fixed; where a number had no output behind it,
+the notebook was changed to print it rather than the prose corrected. D-027.
 
 ---
 
@@ -406,7 +438,7 @@ genuine.
 
 **Status:** Decided (2026-08-05)
 
-**Context.** 235,287 rows (22.52% of rows, 13.57% of revenue) have no
+**Context.** 229,202 rows (22.32% of rows, 14.33% of revenue) have no
 `Customer ID`. They cannot support customer-level analysis. The revenue on them
 was still earned.
 
@@ -440,7 +472,7 @@ the dataset, invoice 581483 for 80,995 units of PAPER CRAFT, LITTLE BIRDIE at
 monetary value is the sum of signed revenue, so returns net off. Basket and
 recommendation work uses positive-quantity rows only.
 
-**Why.** Deleting the negative rows moves the 581483 customer from 5,837th to 8th
+**Why.** Deleting the negative rows moves the 581483 customer from 5,866th to 8th
 by spend, on a real net spend of £2.90. The same distortion, smaller, would run
 through every segment. Netting was checked before being adopted: 92.0% of
 negative rows match a positive purchase of the same product by the same customer,
@@ -451,10 +483,20 @@ preference. Feeding returns into the recommendation engine would teach it to
 recommend things people sent back.
 
 **Confirmed later.** Negative-quantity rows that are not cancellations were
-expected to net to roughly zero revenue, since most are priced at zero and are
-write-offs rather than customer returns. The pipeline bears this out: 22,557
-negative rows before cleaning become 19,099 after, a drop of 3,458 rows, while
-the return total moves only from −1,465,677 to −1,462,402, a difference of 3,275.
+expected to carry roughly no revenue, since most are priced at zero and are
+write-offs rather than customer returns. The raw file makes it exact rather than
+roughly: of 22,950 negative rows, the 3,457 without a `C` invoice prefix are
+every one priced at zero and carry £0 between them. The other 19,493 are
+cancellations and account for the whole −1,527,041.
+
+After cleaning, 19,099 negative rows remain at −1,462,402. The gap of 3,851 rows
+and −64,640 is de-overlapping and de-duplication removing cancellation rows, not
+write-offs.
+
+**Revised (2026-08-06).** This paragraph previously gave the drop as 3,458 rows
+and −3,275, which conflated the zero-priced write-offs with rows removed by
+earlier steps, and quoted pre-cleaning totals from a superseded run. The
+conclusion is unchanged and the evidence for it is stronger than stated.
 
 ---
 
@@ -462,11 +504,11 @@ the return total moves only from −1,465,677 to −1,462,402, a difference of 3
 
 **Status:** Decided (2026-08-05)
 
-**Context.** `StockCode` is not always a product. Accounting adjustments (`M`,
-`B`, `D`, `S`, `BANK CHARGES`, `AMAZONFEE`, `ADJUST`, `CRUK`) are 1,918 rows,
-0.18% of rows but −2.68% of revenue. Postage codes (`POST`, `DOT`, `C2`) carry
-+2.29% of revenue. Gift vouchers are 100 rows. `TEST001` is described as "This is
-a test product."
+**Context.** `StockCode` is not always a product. On the cleaned transaction
+table, accounting adjustments (`M`, `B`, `D`, `S`, `BANK CHARGES`, `AMAZONFEE`,
+`ADJUST`, `CRUK`) are 1,882 rows, 0.18% of rows but −1.83% of revenue. Postage
+codes (`POST`, `DOT`, `C2`) are 3,771 rows carrying +2.28% of revenue. Gift
+vouchers are 78 rows. `TEST001` is described as "This is a test product."
 
 Three signs mark the accounting rows: quantity is always ±1, the price holds a
 whole transaction value such as 6,706.71 or −53,594.36, and there is no customer
@@ -484,9 +526,9 @@ quantities and ordinary prices.
 - `TEST001` — dropped everywhere.
 
 **Why not one rule for all of them.** By row count these codes are half a percent.
-By money they are not: 43 AMAZONFEE rows carry −260,764. One rule would either
-delete half a million pounds of real accounting or leave non-purchases inside
-customer purchase histories.
+By money they are not: 36 AMAZONFEE rows carry −221,520. One rule would either
+delete several hundred thousand pounds of real accounting or leave non-purchases
+inside customer purchase histories.
 
 **Revised (2026-08-05) — fixed lists were the wrong approach.** The first version
 used exact code lists. The notebook reports any code no rule claims, and that
@@ -544,7 +586,7 @@ negative-price rows carry that much between them.
 **Status:** Decided (2026-08-05)
 
 **Context.** The data stops on 2011-12-09, so December 2011 is a part month:
-25,526 rows against 60,742 in October and 84,711 in November.
+25,193 rows against 59,731 in October and 83,077 in November.
 
 **Decision.** Keep the rows in `transactions_clean` but flag them, exclude them
 from any monthly trend, and cut the analysis at 2011-11-30.
@@ -574,7 +616,7 @@ country is a common simplification.
 
 **Decision.** Keep all 43 countries.
 
-**Why.** Non-UK rows are 8.12% of rows but 15.18% of revenue, close to twice the
+**Why.** Non-UK rows are 8.25% of rows but 15.09% of revenue, close to twice the
 revenue per row, which fits larger export wholesale orders. Dropping them would
 discard the highest-value customers.
 
@@ -764,17 +806,17 @@ feature-window revenue.
 **Why.** Ranking by probability alone puts the budget on the cheapest customers
 to lose. The model is most confident about customers who ordered once and left,
 and those customers are worth almost nothing. On the held-out set, contacting the
-riskiest 10% covers £20.7k of the £237.3k lost, 8.7%. Ranking by probability
+riskiest 10% covers £20.1k of the £237.3k lost, 8.5%. Ranking by probability
 times value covers £79.3k, 33.4%, from a list the same size.
 
 | Contacted | By probability | By probability × value |
 | --- | --- | --- |
-| 10% | £20.7k (8.7%) | £79.3k (33.4%) |
-| 20% | £41.4k (17.4%) | £108.1k (45.6%) |
-| 30% | £65.0k (27.4%) | £139.0k (58.6%) |
+| 10% | £20.1k (8.5%) | £79.3k (33.4%) |
+| 20% | £37.4k (15.7%) | £104.9k (44.2%) |
+| 30% | £59.2k (24.9%) | £134.3k (56.6%) |
 
-**Cost.** Fewer churners are caught: 34 against 81 at a 10% list. The trade is
-deliberate — 34 valuable customers over 81 who spent a few hundred pounds each —
+**Cost.** Fewer churners are caught: 36 against 83 at a 10% list. The trade is
+deliberate — 36 valuable customers over 83 who spent a few hundred pounds each —
 and it only holds while contact costs something.
 
 **Not claimed.** This ranks customers by what is at risk. It does not say
@@ -810,10 +852,22 @@ and product counts track frequency, average order tracks monetary, days between
 orders tracks recency. The model is kept at eleven features because the ablation
 is the finding; a production version would use three.
 
-**Caveat on the coefficients.** `monetary` carries a small positive coefficient,
-implying higher spenders churn more, which contradicts the raw rates. It is
-absorbing correlation with frequency. The coefficient signs are read as direction
-only, not as effect sizes.
+**Caveat on the coefficients.** Most signs read the way the raw rates do:
+`recency` is the strongest positive at +0.614, `monetary` the strongest negative
+at −1.130. Two do not. `frequency` (+0.287) and `units` (+0.397) come out
+positive, implying that customers who order more churn more, which contradicts
+the raw rates directly — 62% of one-order customers never return against 5% of
+those with ten or more. Those two are absorbing correlation with the features
+they overlap. The coefficient signs are read as direction only, not as effect
+sizes, and the two that disagree with the data are not read at all.
+
+**Revised (2026-08-06).** This record originally attributed the sign problem to
+`monetary`, calling it "a small positive coefficient". It is neither positive nor
+small — it is −1.130, the largest coefficient in the model. The claim was written
+from an earlier run and never re-checked after the cleaning pipeline changed
+(D-008) and the notebooks were re-executed. The caveat itself survives; it
+attaches to different features. The targeting figures in D-018 were stale from
+the same cause and were corrected at the same time.
 
 ---
 
@@ -1014,3 +1068,114 @@ across similar segments are the predictable result rather than a failure. A
 dedupe pass detects collisions and rewrites only the affected lines. It found
 none on the final run, having caught a real collision between At Risk and Lost on
 an earlier one.
+
+---
+
+## D-026 — Build the dashboard in Tableau, and export a star schema for it
+
+**Status:** Decided (2026-08-06)
+
+**Context.** The roadmap listed a Power BI dashboard. It is the one item that
+does not close a gap the project was built to close — the earlier immigration
+project already covers Power BI (D-001). The choice was Power BI again, Tableau,
+or dropping it.
+
+**Decision.** Tableau Public, fed by
+[`scripts/export_for_bi.py`](../scripts/export_for_bi.py). The build is specified
+in [DASHBOARD.md](DASHBOARD.md).
+
+**Why.** Two reasons, in order of weight.
+
+A `.pbix` file in a repository cannot be opened without Power BI Desktop
+installed. A Tableau Public workbook is a URL that anyone can click and
+interact with. For a portfolio piece, whether the reader can see it decides
+everything else.
+
+Second, a Tableau dashboard adds a tool to the portfolio rather than repeating
+one. The gap analysis in D-001 does not list a BI tool, so this is
+diversification rather than remediation, and the diversifying option costs the
+same as the repeating one.
+
+**Not claimed.** Power BI is not the worse tool. If the target roles all name
+Power BI, a second Power BI artifact with real DAX would be more directly
+relevant. That is a judgement about a job search, not about software.
+
+**Shape of the export.** Seven files, star schema, in `data/processed/bi/`.
+Three points where it does more than reshape:
+
+- `fact_orders` is built from every transaction row, so the dashboard's total
+  revenue is the £19,014,006 in the case study rather than a filtered subset.
+  Orders with no customer ID stay in and are flagged, not dropped.
+- `dim_customer` prefixes the two revenue families, `revenue_all_time` against
+  `rfm_monetary`. They differ for 653 customers by £342,639, because RFM stops at
+  the analysis window. Unprefixed, someone drags the wrong one onto a chart and
+  disagrees with the case study by that amount without noticing.
+- `fact_targeting_curve` is computed rather than reshaped, off the held-out test
+  set exported by notebook 5. Rebuilding it in Tableau from `dim_customer` would
+  use probabilities from a model refitted on every customer, which is in-sample
+  and flatters the result.
+
+**Cost.** The CSVs are 7.4 MB and are not committed, the same rule the rest of
+`data/processed/` follows. The script rebuilds them in a few seconds and
+reconciles five totals against the source tables every run.
+
+---
+
+## D-027 — Check every quoted number against a live output, and keep the check
+
+**Status:** Decided (2026-08-06)
+
+**Context.** While reconciling the dashboard's targeting curve, one figure came
+out at 8.5% where the README said 8.7%. The committed notebook already said 8.5%,
+so the prose had been written from an earlier run and never re-checked after the
+cleaning pipeline changed (D-008) and the notebooks were re-executed. One
+disagreement of that kind implies others.
+
+**Decision.** Audit every number in the notebooks, the README and this log
+against live notebook outputs. Where a quoted number had no output behind it at
+all, add the code that prints it rather than correcting the prose.
+
+**What the audit found.** Ten stale figures, one misread coefficient, three
+numbers with no source.
+
+| | Said | Actually |
+| --- | --- | --- |
+| Targeting, 10% list, by probability | 8.7% / £20.7k | 8.5% / £20.1k |
+| Targeting, 20% list, by probability | 17.4% / £41.4k | 15.7% / £37.4k |
+| Targeting, 20% list, by probability × value | 45.6% / £108.1k | 44.2% / £104.9k |
+| Churners caught at a 10% list | 34 against 81 | 36 against 83 |
+| `AMAZONFEE` | 43 rows, −£260,764 | 36 rows, −£221,520 |
+| Customer 16446's rank | 5,837 of 5,939 | 5,866 of 5,942 |
+| Accounting adjustments, revenue | −2.68% | −1.83% |
+| Non-UK | 8.12% / 15.18% | 8.25% / 15.09% |
+| Rows with no `Customer ID` | 235,287 / 13.57% | 229,202 / 14.33% |
+| December 2011 against Oct/Nov | 25,526 / 60,742 / 84,711 | 25,193 / 59,731 / 83,077 |
+
+The misread coefficient is recorded in D-019: `monetary` was described as
+carrying "a small positive coefficient" when it is −1.130, the largest in the
+model. The caveat it supported was real but attached to the wrong features.
+
+The three unsourced numbers were correct. They had been written from memory
+rather than from an output, which is the same failure with a luckier result.
+
+**Why fix the code rather than the prose.** A corrected sentence is right until
+the next pipeline change. A printed number moves with the pipeline. Notebook 1
+now prints the rank comparison, the rows dropped by the price filter, and the
+row-and-revenue share of adjustments, postage, vouchers and non-UK rows on one
+stated basis. Notebook 7 prints the single-to-single rule count it had been
+quoting from nowhere.
+
+**The check itself.** The audit is a short script: pull every number out of the
+markdown, pull every number out of that notebook's outputs, report what does not
+appear in both, allowing for rounding. It is crude and it flags derived values
+that are fine — four survive and are correct by hand — but it found ten errors
+that reading had not.
+
+**Cost.** Nothing was wrong with the analysis. Every headline finding survived:
+the concentration, the second-order loss point, the ablation, the ranking result.
+What was wrong was the reporting of it, which for a case study is not a smaller
+problem.
+
+**Not claimed.** This does not make the numbers verified in any strong sense. It
+checks that quoted figures match a printed output. An output can be wrong in ways
+this never sees.
