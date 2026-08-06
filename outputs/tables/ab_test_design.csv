@@ -1,0 +1,9 @@
+parameter,value
+population,"1213 customers (At Risk, Cannot Lose)"
+per arm,606
+"baseline reactivation, 90d",32.3%
+minimum detectable effect,7.8pp
+break-even lift at £2 contact,0.34pp
+value per reactivation,"£591 revenue, 90d"
+alpha / power,0.05 two-sided / 0.80
+duration,90 days + 14 day buffer

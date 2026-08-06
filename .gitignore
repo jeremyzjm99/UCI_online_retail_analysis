@@ -3,6 +3,9 @@ data/raw/*
 data/processed/*
 !data/raw/.gitkeep
 !data/processed/.gitkeep
+# Costs real API money to regenerate and is small text - keep it committed
+# so the generated output is visible without an API key.
+!data/processed/segment_personas.json
 
 # Python
 .venv/

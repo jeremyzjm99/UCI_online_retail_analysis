@@ -25,10 +25,10 @@ flowchart TD
     E1["7 · Exploratory analysis<br/>notebooks/02_eda.ipynb"]
     E2["8 · RFM segmentation<br/>notebooks/03_rfm.ipynb · D-012 … D-014"]
     E3["9 · Cohort retention<br/>notebooks/04_cohort.ipynb · D-015 · D-016"]
-    E4["10 · Churn prediction"]
-    E5["11 · Recommendation engine"]
-    E6["12 · LLM segment personas"]
-    AB["13 · A/B test module<br/>separate public dataset"]
+    E4["10 · Churn prediction<br/>notebooks/05_churn.ipynb · D-017 … D-019"]
+    E5["11 · Recommendation engine<br/>notebooks/07_recommendations.ipynb · D-022 · D-023"]
+    E6["12 · LLM segment personas<br/>notebooks/08_personas.ipynb · D-024 · D-025"]
+    AB["13 · A/B test design<br/>notebooks/06_ab_design.ipynb · D-020 · D-021"]
     OUT["14 · Dashboard and written case study"]
 
     S1 --> S2 --> S3 --> S4 --> S5 --> S6
@@ -51,18 +51,19 @@ flowchart TD
     classDef todo fill:#f5f5f5,stroke:#a1a1aa,color:#3f3f46,stroke-dasharray:4 3
     classDef data fill:#e3edfb,stroke:#3b6ea8,color:#12283f
 
-    class S1,S2,S3,S4,S5,S6,E1,E2,E3 done
+    class S1,S2,S3,S4,S5,S6,E1,E2,E3,E4,AB,E5,E6 done
     class TX,CU data
-    class E4,E5,E6,AB,OUT todo
+    class OUT todo
 ```
 
-Green is built, blue is data, dashed grey is not written yet. Stages 1 to 9 are
+Green is built, blue is data, dashed grey is not written yet. Everything except the dashboard and written case study is
 complete.
 
 Two things to note in the diagram. Stage 6 produces two tables, and which one an
 analysis reads decides what it can say ([D-006](#d-006--keep-rows-with-no-customer-id-in-a-separate-table)).
-Stage 13 sits off to the side because a transaction log contains no experiment,
-so the A/B module needs its own dataset ([D-002](#d-002--use-uci-online-retail-rather-than-olist-instacart-or-a-behaviour-dataset)).
+Stage 13 sits off to the side because a transaction log contains no experiment.
+It was designed rather than run, on this project's own churn output rather than
+an imported dataset ([D-020](#d-020--design-the-ab-test-on-this-projects-own-data-instead-of-importing-an-unrelated-dataset)) — see [D-002](#d-002--use-uci-online-retail-rather-than-olist-instacart-or-a-behaviour-dataset)).
 
 ---
 
@@ -189,7 +190,63 @@ The December 2009 cohort had to be dropped as left-censored (D-015), costing
 17.8% of the customer base. A rise at month 12 turned out to be the autumn
 restock rather than an anniversary effect (D-016).
 
-### 10 onward
+### 10 · Churn prediction
+
+[`notebooks/05_churn.ipynb`](../notebooks/05_churn.ipynb). Features from
+2009-12-01 to 2010-11-30, label from the twelve months after. D-017 to D-019.
+
+4,270 customers, 35.8% churn. Logistic regression scores ROC AUC 0.793 on a
+held-out quarter and the random forest does not beat it. An ablation shows the
+three RFM features carry the whole score; the other eight add nothing.
+
+The useful part is what happens to the probability afterwards. Ranking a contact
+list by probability alone covers 8.7% of the revenue lost to churn at a 10% list.
+Ranking by probability times customer value covers 33.4% from the same budget
+(D-018).
+
+Writes `data/processed/churn_scores.parquet`.
+
+### 11 · A/B test design
+
+[`notebooks/06_ab_design.ipynb`](../notebooks/06_ab_design.ipynb). Designs the
+retention experiment the churn model implies rather than running one, because
+transaction data holds no experiment. D-020 and D-021.
+
+Population: the 1,213 At Risk and Cannot Lose customers. Baseline reactivation,
+measured on the same customer state a year earlier: 32.3% return within 90 days
+with no contact. The design's finding is that the two relevant numbers do not
+meet: the campaign breaks even at a lift of about 0.3 points, but this sample can
+only detect 7.8 points or more. No lift is reported, because none was measured.
+
+### 12 · Product recommendations
+
+[`notebooks/07_recommendations.ipynb`](../notebooks/07_recommendations.ipynb).
+Association rule mining (FP-Growth) on positive-quantity product rows. D-022 and
+D-023.
+
+603 rules covering 234 of 4,725 products. The rules that survive are genuine
+matched sets — dollhouse rooms, paired mugs, front/back-door key fobs — checked
+by eye before being trusted. Four of the five best-selling products have no
+qualifying rule: a best seller sells on broad independent demand, and a strong
+association instead marks products usually bought as a pair. The method finds
+cross-sell in the middle of the catalogue, not more reasons to buy the top
+seller.
+
+Writes `outputs/tables/recommendation_rules.csv`.
+
+### 13 · Segment personas
+
+[`notebooks/08_personas.ipynb`](../notebooks/08_personas.ipynb). Each RFM segment
+written up as a behavioural description plus a draft retention email, generated
+via the Claude API from the segment's aggregate statistics. D-024 and D-025.
+
+Generation runs in a script and writes a committed JSON file; the notebook only
+reads it, so re-running costs nothing and the personas stay stable. The prompt
+forbids invented demographics, the response shape is fixed with a JSON schema
+rather than requested in prose, and the notebook checks figures quoted in the
+generated text against the segment table — all four spot-checks match.
+
+### 14 onward
 
 Not built yet. The README roadmap tracks what is finished. This log gains a stage
 section and its decision records as each one lands.
@@ -663,3 +720,297 @@ recovery is mostly the autumn restock showing through the cohort table, the same
 seasonality found in monthly revenue during the EDA, rather than customers
 returning on the anniversary of their first order. A small anniversary effect may
 sit underneath; two points across eight cohorts is not enough to claim one.
+
+---
+
+## D-017 — Split the data by time, not at random
+
+**Status:** Decided (2026-08-06)
+
+**Context.** A churn model needs a period to learn from and a period to be judged
+against. The usual `train_test_split` on a single table splits customers at
+random, and every row already contains behaviour from the whole time span.
+
+**Decision.** Split by date first. Features come from 2009-12-01 to 2010-11-30.
+The label is whether the customer ordered at all between 2010-12-01 and
+2011-11-30. The random train/test split then happens inside the feature window,
+on customers rather than time.
+
+**Why.** A random split over one period lets the model see a customer's later
+behaviour while predicting their earlier behaviour. Scores come out high and mean
+nothing, because in production the future is not available. Splitting by time
+reproduces the real situation: everything the model sees precedes what it
+predicts.
+
+**Cost.** 4,270 customers are modelled instead of 5,849, because only customers
+active in the feature window can be scored. Half the data is spent on the label.
+
+This is the design that required Online Retail II over the original 13-month file
+(D-003).
+
+---
+
+## D-018 — Rank customers by probability times value, not probability
+
+**Status:** Decided (2026-08-06)
+
+**Context.** The model returns a churn probability per customer. A retention
+campaign has a budget, so the probability has to become a ranked contact list.
+The obvious ranking is by probability.
+
+**Decision.** Rank by churn probability multiplied by the customer's
+feature-window revenue.
+
+**Why.** Ranking by probability alone puts the budget on the cheapest customers
+to lose. The model is most confident about customers who ordered once and left,
+and those customers are worth almost nothing. On the held-out set, contacting the
+riskiest 10% covers £20.7k of the £237.3k lost, 8.7%. Ranking by probability
+times value covers £79.3k, 33.4%, from a list the same size.
+
+| Contacted | By probability | By probability × value |
+| --- | --- | --- |
+| 10% | £20.7k (8.7%) | £79.3k (33.4%) |
+| 20% | £41.4k (17.4%) | £108.1k (45.6%) |
+| 30% | £65.0k (27.4%) | £139.0k (58.6%) |
+
+**Cost.** Fewer churners are caught: 34 against 81 at a 10% list. The trade is
+deliberate — 34 valuable customers over 81 who spent a few hundred pounds each —
+and it only holds while contact costs something.
+
+**Not claimed.** This ranks customers by what is at risk. It does not say
+contacting them changes the outcome. Whether a retention offer works is a
+separate question and needs an experiment, which is what the A/B module is for.
+
+---
+
+## D-019 — Keep the logistic regression over the random forest
+
+**Status:** Decided (2026-08-06)
+
+**Context.** Both models were fitted on the same features and the same split.
+Logistic regression scored ROC AUC 0.793, the random forest 0.790.
+
+**Decision.** Use the logistic regression.
+
+**Why.** No accuracy is given up, the coefficients can be read, and there is
+nothing to explain about a black box disagreeing with a simple model.
+
+**Related finding — the features are RFM.** An ablation shows where the score
+comes from:
+
+| Features | Count | AUC |
+| --- | ---: | ---: |
+| recency only | 1 | 0.744 |
+| recency, frequency, monetary | 3 | 0.794 |
+| plus five behavioural features | 8 | 0.791 |
+| all | 11 | 0.793 |
+
+The eight extra features add nothing, because they restate the same three: units
+and product counts track frequency, average order tracks monetary, days between
+orders tracks recency. The model is kept at eleven features because the ablation
+is the finding; a production version would use three.
+
+**Caveat on the coefficients.** `monetary` carries a small positive coefficient,
+implying higher spenders churn more, which contradicts the raw rates. It is
+absorbing correlation with frequency. The coefficient signs are read as direction
+only, not as effect sizes.
+
+---
+
+## D-020 — Design the A/B test on this project's own data instead of importing an unrelated dataset
+
+**Status:** Decided (2026-08-06)
+
+**Context.** D-002 already established that transaction data contains no
+experiment and that the A/B module needs a separate dataset. The first attempt at
+this used a public mobile-game A/B dataset (Cookie Cats, gate placement vs
+retention) because it tests retention and a script to fetch it was already
+working.
+
+**Decision.** Drop the mobile-game dataset. Design, rather than run, an A/B test
+using the churn model's own output: the population, baseline, and economics come
+from this business's real customers.
+
+**Why.** A game's day-1 retention has nothing to do with a wholesaler's
+repurchase behaviour, and the switch from a wholesale case study to a mobile game
+would read as evidence hunting rather than analysis. Designing a test on the
+churn model's At Risk and Cannot Lose segments keeps the module inside the same
+story: segmentation finds who is valuable, cohort analysis finds when they leave,
+churn prediction finds who is leaving now, and the experiment design asks whether
+contacting them would help.
+
+**Cost.** No experiment actually ran, so there is no lift to report. Every number
+in the module is a design parameter, not a result, and D-021 states that
+distinction so it cannot be read as one.
+
+---
+
+## D-021 — Report the experiment design, not a result, and state that the test is underpowered for the profitable range
+
+**Status:** Decided (2026-08-06)
+
+**Context.** The eligible population is 1,213 customers (At Risk + Cannot Lose),
+606 per arm at a 50/50 split. Their baseline 90-day reactivation rate, measured
+on the same customer state a year earlier, is 32.3%. A reactivated customer
+spends £591 on average in the 90 days that follow.
+
+**Decision.** Report four things, and no lift: the population and metric
+definitions, the measured baseline, the minimum detectable effect at 80%
+power/alpha 0.05, and the break-even lift implied by a range of contact costs.
+State plainly that no campaign was run.
+
+**Why.** The two numbers do not meet. At £2 per contact the campaign is
+profitable from a lift of 0.3 percentage points. The test, at this sample size,
+can only reliably detect a lift of 7.8 points or more. Every effect between 0.3
+and 7.8 points is worth having and invisible to the test as scoped.
+
+Enlarging the pool does not close the gap at any size this business can supply:
+adding Hibernating customers brings the detectable effect to about 6.3 points,
+pooling every inactive customer to about 4.4, and none of these reach the 1–3
+point range where a low-cost campaign is actually decided.
+
+**What this is not.** Not a claim that a retention campaign would fail. A null
+result under this design would only rule out an 7.8-point effect or larger; nothing
+about a 2-point lift, which would still be profitable, would be learned from it.
+
+**Recommendation.** Run it anyway, because email contact is cheap and an 8-point
+effect is worth knowing about, but decide in advance that a null result means
+"no effect this large," not "retention campaigns do not work here."
+
+**Not addressed.** Contact cost was assumed rather than sourced, and the
+break-even figure is on revenue rather than margin, which is likely several times
+smaller on a wholesale business. Redoing the break-even with a real margin figure
+would raise it and narrow the profitable range further.
+
+---
+
+## D-022 — Build baskets from positive-quantity product rows only
+
+**Status:** Decided (2026-08-06)
+
+**Context.** `transactions_clean` includes returns, postage and accounting rows
+alongside products (D-007, D-008). A basket built from every row would treat a
+refunded item as evidence of preference and a postage line as something bought
+alongside a product.
+
+**Decision.** Restrict basket rows to `item_type == "product"` and
+`Quantity > 0`, then drop orders left with only one distinct product, since a
+single-item order has no second item to associate it with.
+
+**Why.** This follows directly from D-007, which reserved positive-quantity rows
+for basket work when returns were netted rather than dropped. Feeding a return
+in would teach the model to recommend items people sent back.
+
+**Cost.** 8.1% of orders (3,208) are single-product and contribute nothing to the
+rule set, though they still count in every revenue and customer figure elsewhere.
+
+---
+
+## D-023 — Use FP-Growth with `min_support = 0.01`, and report coverage as a limitation rather than hide it
+
+**Status:** Decided (2026-08-06)
+
+**Context.** FP-Growth finds itemsets appearing in at least a given share of
+baskets. Tested at four thresholds on 36,308 baskets: 0.02 gave 397 itemsets,
+0.01 gave 1,631, 0.005 gave 10,246, 0.003 gave 56,483. All ran in under 15
+seconds even at the lowest threshold, so speed did not decide this.
+
+**Decision.** `min_support = 0.01` — a combination must appear in at least 363
+baskets. Rules are further cut to confidence ≥ 0.3 and lift ≥ 3 for the usable
+set, with one product predicting one other so each rule reads as a sentence.
+
+**Why.** Lower thresholds mostly added pairs seen a handful of times — support
+without evidence, not a stronger signal. The top rules by lift at this threshold
+were checked by eye before trusting the method: dollhouse room sets, matched
+mug pairs, front/back door key fobs, colourways of the same cup. These are
+genuine deliberate pairs, which is what association rules are supposed to find.
+
+**Result.** 603 usable rules covering 234 of 4,725 products, 5%. Four of the five
+best-selling products by revenue (D-004's top-products table) have no rule
+clearing the threshold; only the spotty jumbo bag does, paired with other
+colourways of itself.
+
+**Why this is reported as a finding, not adjusted away.** A best seller is
+popular because it sells broadly and independently — that is what makes it a
+best seller. A strong association instead marks products usually bought *as a
+pair*. Lowering the threshold to force the top sellers to show a partner would
+manufacture a signal that is not there. The honest statement is that basket
+analysis finds cross-sell opportunities in the middle of the catalogue, not
+additional reasons to buy what is already the top seller.
+
+---
+
+## D-024 — Generate personas in a script, not in the notebook
+
+**Status:** Decided (2026-08-06)
+
+**Context.** The persona module calls the Claude API. Unlike every other cell in
+this project, that call costs money and returns different text each time it runs.
+A reader who re-runs the notebook would be billed for it and would see different
+personas than the ones described in the surrounding markdown.
+
+**Decision.** Generation lives in
+[`scripts/generate_personas.py`](../scripts/generate_personas.py) and writes
+`data/processed/segment_personas.json`. The notebook only reads that file.
+
+**Why.** It makes the notebook free and deterministic to re-run, and it keeps the
+committed output stable so the commentary about it stays accurate.
+
+**Why the JSON is committed.** `data/processed/` is otherwise git-ignored, because
+everything in it regenerates for free. This file does not — it costs an API call
+and needs a key. It is small text, so `.gitignore` carries an explicit exception
+for it and reviewers can read the generated personas without an API key of their
+own.
+
+**Cost.** The committed personas can drift from the segment statistics if the RFM
+segmentation changes and the script is not re-run. The notebook mitigates this by
+checking quoted figures against the current data rather than assuming.
+
+---
+
+## D-025 — Constrain the model at the API level, and check what it wrote
+
+**Status:** Decided (2026-08-06)
+
+**Context.** Asked for a customer "persona", a language model reliably invents a
+named individual with an age, a location, and values — none of which exist in a
+transaction table. Fluent output also invites being taken on trust.
+
+**Decision.** Three constraints in the prompt, one at the API level, and a
+verification cell in the notebook.
+
+Prompt constraints:
+
+- **No invented people.** Explicitly: no fictional named individual, no age, no
+  household, no demographic detail the data does not contain. Behaviour only.
+- **Wholesale framing.** The model is told these are shops restocking, which
+  comes from the EDA rather than being assumed — a median order of £231 across
+  dozens of units is a trade order.
+- **Plain copy.** No exclamation marks, no "exclusive", no fake urgency, and no
+  thanking a lapsed customer for their "continued loyalty".
+
+API-level: the response shape is fixed with a JSON schema
+(`output_config.format`) rather than asked for in prose. An earlier run returned
+the four fields as four *separate* JSON objects, which is not parseable; a schema
+makes that shape impossible rather than merely unlikely.
+
+Verification: the notebook checks figures quoted in the generated text against
+the segment table. All four spot-checks match.
+
+**Model.** `claude-opus-5`. An earlier draft used `claude-sonnet-5` to save cost;
+that was reversed — the saving is negligible across eight short calls, and the
+model choice is not one to make quietly on the user's behalf.
+
+**Known limitation, stated in the notebook.** The model sees aggregate statistics
+only, so a persona describes the median customer and nothing else. "Orders every
+week or two" is true of the median and false of the customer who ordered nine
+times in a month and stopped. The generated emails are also *draft* copy: nobody
+at the business has reviewed them, and they reference stock counts and
+attachments that would have to actually exist.
+
+**Subject-line collisions.** Each segment is generated in its own request, so the
+model cannot see what it wrote for the others, and near-identical subject lines
+across similar segments are the predictable result rather than a failure. A
+dedupe pass detects collisions and rewrites only the affected lines. It found
+none on the final run, having caught a real collision between At Risk and Lost on
+an earlier one.
