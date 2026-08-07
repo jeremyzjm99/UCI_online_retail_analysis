@@ -60,35 +60,48 @@ Tableau reads `DateKey` as a date and `InvoiceDate` as a datetime. If either
 comes in as a string, change the type on the data source page before building
 anything.
 
+Check `Invoice` is **Abc** (string), not **#** (number). Cancellation invoices
+start with `C`, so a numeric column would silently null out 8,289 of the 48,355
+orders. `fact_orders` is sorted by date specifically so a cancellation appears
+near the top of the file where the type gets guessed, and the export script
+checks that it does. If you ever see `Invoice` come in as a number, something
+upstream reordered the file.
+
 ## Calculated fields
 
-Create these once per data source. Field names below are the CSV column names;
-Tableau may display them with spaces.
+Tableau renames CSV columns on import: `revenue` becomes `Revenue`,
+`customer_identified` becomes `Customer Identified`, `n_lines` becomes `N Lines`.
+The formulas below use the renamed versions, which is what you will see in the
+Data pane. If a name does not resolve, double-click the field in the sidebar
+instead of typing it.
 
 **Orders**
 
 ```
 Orders                = COUNTD([Invoice])
-Customers             = COUNTD([CustomerID])
-Avg Order Value       = SUM([revenue]) / COUNTD([Invoice])
-Identified Revenue    = SUM(IIF([customer_identified], [revenue], 0))
+Customers             = COUNTD([Customer ID])
+Avg Order Value       = SUM([Revenue]) / COUNTD([Invoice])
+Identified Revenue    = SUM(IIF([Customer Identified], [Revenue], 0))
 ```
 
 **Orders — for the Pareto chart** (both are table calculations)
 
 ```
 Customer Rank %       = INDEX() / SIZE()
-Cumulative Revenue %  = RUNNING_SUM(SUM([rfm_monetary])) / TOTAL(SUM([rfm_monetary]))
+Cumulative Revenue %  = RUNNING_SUM(SUM([Rfm Monetary])) / TOTAL(SUM([Rfm Monetary]))
 ```
 
 **Orders — for the contact list**
 
-```
-Days Since Last Order = DATEDIFF('day', MAX([last_order_date]), #2011-12-01#)
-```
+Nothing to create. `Rfm Recency Days` already is days from the customer's last
+order to the 2011-12-01 snapshot, computed in notebook 3. A `DATEDIFF` against
+`TODAY()` would be worse than redundant — every recency number would grow for as
+long as the workbook exists, and the segments would stop matching the case study.
 
-The snapshot date is hard-coded on purpose. `TODAY()` would make every recency
-number grow for as long as the workbook exists.
+**A name collision to know about.** Both `fact_orders` and `dim_customer` have a
+country column, so Tableau renames the second one **`Country1`**. The contact
+list wants `Country1`, the customer's country. `Country` is the country on the
+order.
 
 ## The sheets
 
@@ -169,14 +182,29 @@ this one produces a list someone could act on tomorrow.
 
 **3.1 Targeting curve.** Line, on the Targeting data source.
 
-- Columns: `list_pct`, continuous
-- Rows: `AVG(revenue_covered_pct)`
-- Color: `ranking_rule`
-- Fix both axes 0–100
+In order, because the middle step is easy to miss:
+
+1. In the Data pane, right-click `List Pct` → **Convert to Dimension**. Without
+   this, dragging it to Columns gives `SUM(List Pct)` and collapses all 100
+   points into one mark.
+2. Drag `List Pct` to **Columns**. It arrives **blue**, meaning discrete.
+3. Right-click the blue pill → **Continuous**. It turns green. This is the step
+   that matters: while it is blue, Tableau draws 100 column headers instead of a
+   numeric axis, so there is no x-axis to format, no axis title to set, and the
+   chart needs a horizontal scrollbar to show all of it.
+4. Drag `Revenue Covered Pct` to **Rows**, set to **Average**.
+5. Drag `Ranking Rule` to **Color**.
+6. Marks type → **Line**.
+7. Right-click each axis → **Edit Axis** → Range **Fixed**, 0 to 100, and set the
+   title under **Axis Titles**: `Customers contacted, % of the base` and
+   `Lost revenue covered, %`.
 
 Three lines. At a list of 10% of customers, ranking by probability alone covers
 8.5% of the revenue at risk; ranking by probability × value covers 33.4%. The
 random line sits at 45°. Same model, same budget, four times the revenue.
+
+Hover at x = 10 to check the three tooltips read 33.4, 10.0 and 8.5. If they do
+not, the chart is not showing what the case study says.
 
 **3.2 Risk against value.** Scatter, on Orders.
 
@@ -192,13 +220,21 @@ and low value is what ranking by probability alone would buy.
 
 **3.3 The contact list.** Text table, on Orders.
 
-- Rows: `CustomerID`, `country`, `segment`
-- Measures: `orders_all_time`, `rfm_monetary`, `Days Since Last Order`,
-  `AVG(churn_probability)`, `AVG(expected_loss)`
-- Sort descending by `AVG(expected_loss)`, Top 100 filter
+- Rows: `Customer ID`, `Segment`, `Country1`
+- Measures, in this order: `Orders All Time`, `Rfm Monetary`,
+  `Rfm Recency Days`, `Churn Probability`, `Expected Loss` — all set to
+  **Average**, since there is one row per customer and a sum would only look
+  right by accident
+- Sort descending by `Expected Loss`
+- Filter `Customer ID` → Top 100 by `Expected Loss`
 
 This table is the deliverable. Everything above it is the argument for why it is
 ordered the way it is.
+
+It is also where the honest caveat belongs, because this is the sheet someone
+would act on: the ranking says who is worth contacting, not that contacting them
+works. Nothing in this data measures that — see
+[6 · A/B test design](../notebooks/06_ab_design.ipynb).
 
 ## Assembling the dashboards
 
@@ -211,13 +247,40 @@ charts below. Keep one idea per dashboard.
 Add a filter action so dashboard 3 is interactive:
 
 **Dashboard → Actions → Add Action → Filter**, source sheet 3.2 (the scatter),
-target sheet 3.3 (the list), run on **Select**, and on clearing the selection
-**Show all values**. Clicking a segment in the scatter then filters the contact
-list to it.
+target sheet 3.3 (the list), run on **Select**, on clearing the selection
+**Show all values**, and under **Selected fields** map `Customer` to `Customer`.
+Lasso a group of points in the scatter and the list narrows to them.
 
-Every dashboard needs a caption that says what the reader is looking at and what
-it does not show. A dashboard with no caption gets misread, and the misreading is
-usually confident.
+Two things about that dialog:
+
+- The **Source Data Source** column only appears when the source sheets span more
+  than one data source. Narrow the source sheets to one first and the column
+  disappears, which is not a problem — there is nothing to disambiguate.
+- **Deleting a sheet from the dashboard silently breaks every action that
+  referenced it.** Re-adding the same sheet does not restore the reference; it is
+  a new object. Tableau gives no warning. After any delete or replace on a
+  dashboard, reopen `Dashboard → Actions` and check the source and target
+  checkboxes are still ticked.
+
+### Where the explanatory text goes
+
+A dashboard with no explanatory text gets misread, and the misreading is usually
+confident. There are two kinds of text and they belong in different places.
+
+**Caveats about one chart go in that chart's caption.** `Worksheet → Show
+Caption` on the sheet, then on the dashboard select the object, click its **▼**
+and tick **Caption** so it actually shows. The scatter's caption carries the 35
+customers the log axis cannot plot; the contact list's carries the fact that a
+ranking is not a causal claim. A caveat parked far from the chart it qualifies
+does not get connected to it — and the log-axis one especially needs to sit next
+to the axis it is about.
+
+**Context shared by the whole dashboard goes in one footer**, a Text object tiled
+across the bottom: dataset, date range, row and customer counts, the model and
+its score, and a link to the repository. Nine-point grey. Below everything, not
+beside anything — a note that qualifies the charts should follow them, and a
+footer in a side column steals width from the contact list, which is the one
+object here that needs it.
 
 ## Publishing
 

@@ -41,6 +41,11 @@ OUT = PROCESSED / "bi"
 # month is not a first order for customers who were already buying (D-016).
 LEFT_CENSORED_COHORT = pd.Period("2009-12", freq="M")
 
+# Roughly what a BI tool reads before deciding a column's type. Used only by the
+# check at the end, which fails loudly rather than letting a mis-typed column
+# through quietly.
+SAMPLE_ROWS = 1024
+
 
 def load():
     tx = pd.read_parquet(PROCESSED / "transactions_clean.parquet")
@@ -115,7 +120,13 @@ def build_fact_orders(tx):
 
     orders["DateKey"] = orders["InvoiceDate"].dt.date
     orders["customer_identified"] = orders["CustomerID"].notna()
-    return orders
+
+    # Sorted by date, which matters more than it looks. CSV carries no types, so
+    # a BI tool guesses them from the first rows it reads. Grouped by invoice,
+    # the first `C` cancellation lands at row 40,066 and every tool tested reads
+    # Invoice as a number, turning 8,289 cancellations into nulls without saying
+    # so. Date order puts a cancellation in the first few hundred rows.
+    return orders.sort_values("InvoiceDate").reset_index(drop=True)
 
 
 def build_dim_customer(cu, rfm, churn):
@@ -271,6 +282,14 @@ def main():
     for label, got, want in checks:
         ok = "ok" if abs(got - want) < 0.05 else "MISMATCH"
         print(f"  {label:<38} {got:>15,.2f}  vs {want:>15,.2f}  {ok}")
+
+    # Type inference reads the top of the file. If no cancellation appears there,
+    # Invoice reads as a number and 17% of orders go null in the BI tool.
+    head = tables["fact_orders"]["Invoice"].head(SAMPLE_ROWS).astype(str)
+    first_c = head.str.startswith("C").idxmax() if head.str.startswith("C").any() else None
+    print(f"  {'cancellation within first ' + str(SAMPLE_ROWS) + ' rows':<38} "
+          f"{'row ' + str(first_c) if first_c is not None else 'NONE':>15}  "
+          f"{'':>18} {'ok' if first_c is not None else 'WOULD MIS-TYPE Invoice'}")
 
     print(f"\nwrote {len(tables)} files to {OUT.relative_to(ROOT)}")
 

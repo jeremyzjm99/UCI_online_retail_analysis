@@ -274,7 +274,8 @@ be opened without the software and a Tableau Public workbook is a link anyone ca
 click. D-026.
 
 The build itself happens in Tableau Desktop and is not in this repository. What
-is here is the data it runs on and the specification it follows.
+is here is the data it runs on and the specification it follows. Published at
+[public.tableau.com](https://public.tableau.com/app/profile/jeremy.zhang2829/viz/E-commercecustomeranalyticswhotocontactandwhythatorder/Dashboard1).
 
 ### 16 · Number audit
 
@@ -809,11 +810,24 @@ and those customers are worth almost nothing. On the held-out set, contacting th
 riskiest 10% covers £20.1k of the £237.3k lost, 8.5%. Ranking by probability
 times value covers £79.3k, 33.4%, from a list the same size.
 
-| Contacted | By probability | By probability × value |
-| --- | --- | --- |
-| 10% | £20.1k (8.5%) | £79.3k (33.4%) |
-| 20% | £37.4k (15.7%) | £104.9k (44.2%) |
-| 30% | £59.2k (24.9%) | £134.3k (56.6%) |
+| Contacted | By probability | By probability × value | A random list |
+| --- | --- | --- | --- |
+| 10% | £20.1k (8.5%) | £79.3k (33.4%) | 10.0% |
+| 20% | £37.4k (15.7%) | £104.9k (44.2%) | 20.0% |
+| 30% | £59.2k (24.9%) | £134.3k (56.6%) | 30.0% |
+
+**The random column is the part worth stopping on.** A list drawn at random
+covers revenue in proportion to its size, so it sits at 10% for a 10% list. That
+is the floor, and ranking by probability is *below* it — at every list size from
+1% to 49%, and by as much as 6.1 points at a 42% list. Using the model the
+obvious way is worse than not using it at all, on the measure the campaign is
+actually judged by.
+
+The model itself is fine: ROC AUC 0.793, and it does identify who leaves. What it
+identifies best is customers who ordered once and never came back, because they
+are the easiest to predict. They are also worth almost nothing, so a
+probability-ranked list fills up with cheap losses. Multiplying by value is what
+turns a working model into a useful one.
 
 **Cost.** Fewer churners are caught: 36 against 83 at a 10% list. The trade is
 deliberate — 36 valuable customers over 83 who spent a few hundred pounds each —

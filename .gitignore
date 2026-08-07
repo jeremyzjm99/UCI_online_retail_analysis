@@ -17,6 +17,11 @@ __pycache__/
 # Environment
 .env
 
+# Tableau autosave and recovery files. The .twb itself is committed - it is XML
+# and it is the dashboard definition - but these are scratch.
+*.twbr
+~*.twb*
+
 # OS
 Thumbs.db
 .DS_Store

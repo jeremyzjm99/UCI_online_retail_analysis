@@ -6,6 +6,12 @@ who the customers are, when they stop buying, and what it is worth to keep them.
 £19.0m of revenue, 48,355 orders, 5,877 identified customers, December 2009 to
 December 2011.
 
+**[Interactive dashboard on Tableau Public](https://public.tableau.com/app/profile/jeremy.zhang2829/viz/E-commercecustomeranalyticswhotocontactandwhythatorder/Dashboard1)**
+— the targeting result, the customer base behind it, and the contact list it
+produces. Select customers in the scatter and the list narrows to them.
+
+[![Dashboard](outputs/figures/14_dashboard.png)](https://public.tableau.com/app/profile/jeremy.zhang2829/viz/E-commercecustomeranalyticswhotocontactandwhythatorder/Dashboard1)
+
 ## What the analysis found
 
 **Nearly half the revenue comes from 9% of customers.** 542 customers order about
@@ -24,11 +30,16 @@ earlier.
 retention, not acquisition — which is what makes the churn work worth doing.
 
 **A churn model is only half the answer; ranking is the other half.** Logistic
-regression scores ROC AUC 0.793 on a held-out quarter. Ranking a contact list by
-churn probability alone covers 8.5% of the revenue at risk at a 10% list size.
-Ranking by probability × customer value covers 33.4% from the same budget,
-because the customers the model is most confident about are the cheapest ones to
-lose.
+regression scores ROC AUC 0.793 on a held-out quarter, so the model works. Using
+it the obvious way does not. Ranking a contact list by churn probability alone
+covers 8.5% of the revenue at risk at a 10% list size — worse than the 10% a
+list drawn at random would cover, and it stays behind a random list at every
+list size below 50%, by as much as 6.1 points. The model is most confident about
+customers who ordered once and never came back, and those customers are worth
+almost nothing.
+
+Ranking by probability × customer value covers 33.4% from the same budget. Same
+model, same list size, four times the revenue.
 
 ![Churn targeting](outputs/figures/11_churn_targeting.png)
 
@@ -148,10 +159,14 @@ data/raw/          the workbook as downloaded
 data/processed/    cleaned tables, RFM segments, churn scores, bi/ export
 notebooks/         the analysis, in order
 scripts/           download_data.py, viz_style.py, generate_personas.py, export_for_bi.py
-outputs/           13 figures and 8 exported tables
+outputs/           14 figures, 8 exported tables, and the Tableau workbook
 docs/DECISIONS.md  the project log — route, stages, and 27 decision records
 docs/DASHBOARD.md  the Tableau build, sheet by sheet
 ```
+
+`outputs/ecommerce_analytics.twb` is the workbook behind the published dashboard.
+It stores an absolute path to its CSVs, so opening it elsewhere means running
+`scripts/export_for_bi.py` and repointing the data source.
 
 Files are split by what they produce. Notebooks produce findings, so the analysis
 lives there, cleaning included. Scripts produce a file or a function other code
@@ -171,4 +186,4 @@ imports.
 - [x] Written case study
 - [x] Dashboard export and build specification ([docs/DASHBOARD.md](docs/DASHBOARD.md))
 - [x] Audit of every quoted number against a live output
-- [ ] Tableau workbook published (built by hand from the exported tables)
+- [x] [Tableau workbook published](https://public.tableau.com/app/profile/jeremy.zhang2829/viz/E-commercecustomeranalyticswhotocontactandwhythatorder/Dashboard1)
